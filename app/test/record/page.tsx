@@ -1,13 +1,38 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import AppShell from "@/app/components/AppShell";
-import { supabase } from "@/lib/supabase";
+import {
+  ArrowRight,
+  CheckCircle2,
+  ClipboardList,
+  FileWarning,
+  Fingerprint,
+  Home,
+  ImageOff,
+  KeyRound,
+  Loader2,
+  MapPin,
+  ScanLine,
+  ShieldCheck,
+} from "lucide-react";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ||
-  "http://127.0.0.1:8000";
+import { ResultBadge } from "@/app/components/badges";
+import WorkflowSteps from "@/app/components/WorkflowSteps";
+import {
+  Alert,
+  Button,
+  DataField,
+  EmptyState,
+  HashBlock,
+  Notice,
+  PageHeader,
+  Panel,
+  buttonClass,
+} from "@/app/components/ui";
+import { API_URL } from "@/lib/config";
+import { supabase } from "@/lib/supabase";
 
 type AnalysisResult = {
   result?: string;
@@ -94,6 +119,9 @@ export default function DigitalRecordPage() {
   const [signatureData, setSignatureData] =
     useState<SignatureData | null>(null);
 
+  const [loaded, setLoaded] =
+    useState(false);
+
   /*
    * Load temporary test data.
    */
@@ -178,6 +206,8 @@ export default function DigitalRecordPage() {
         );
       }
     }
+
+    setLoaded(true);
   }, []);
 
   const generateRecordId = () => {
@@ -582,497 +612,278 @@ export default function DigitalRecordPage() {
     metadata,
   ]);
 
+  const nothingToSave =
+    loaded && !saving && !saved && !error && !(image && analysis && metadata);
+
   return (
-    <AppShell
-      title="Digital Record"
-      section="Create a tamper-evident digital record of the field test"
-    >
-      <div className="mx-auto max-w-6xl space-y-6">
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Step 4 of 4"
+        title="Digital test record"
+        description="The captured image, analysis, location and cryptographic integrity data are stored together as one tamper-evident record."
+      />
 
-        {/* Header */}
-        <div>
-          <p className="text-sm font-medium text-[#174A7E]">
-            STEP 4 OF 4
-          </p>
+      <WorkflowSteps current={4} />
 
-          <h1 className="mt-1 text-2xl font-semibold text-[#0B1F3A]">
-            Digital Test Record
-          </h1>
+      {/* Error */}
+      {error && (
+        <Alert
+          tone="danger"
+          title="The record could not be created"
+          action={
+            image && analysis && metadata && !saving ? (
+              <Button size="sm" onClick={() => void saveRecord()}>
+                Try again
+              </Button>
+            ) : undefined
+          }
+        >
+          {error}
+        </Alert>
+      )}
 
-          <p className="mt-1 text-sm text-[#667085]">
-            The captured image, analysis,
-            location and cryptographic
-            integrity data are stored
-            together as a digital record.
-          </p>
-        </div>
-
-        {/* Error */}
-        {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-4">
-            <p className="text-sm font-medium text-red-700">
-              {error}
-            </p>
-          </div>
-        )}
-
-        {/* Saving */}
-        {saving && (
-          <div className="rounded-lg border border-[#D9E1EA] bg-white p-5">
-            <div className="flex items-center gap-3">
-
-              <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#D9E1EA] border-t-[#174A7E]" />
-
-              <div>
-                <p className="font-medium text-[#172033]">
-                  Creating digital record...
-                </p>
-
-                <p className="mt-1 text-sm text-[#667085]">
-                  Uploading the image,
-                  generating the integrity
-                  hash and signing the record.
-                </p>
-              </div>
-
+      {/* Saving */}
+      {saving && (
+        <Panel bodyClassName="p-5" className="animate-fade-in">
+          <div className="flex items-start gap-4" aria-live="polite">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
+              <Loader2 size={18} className="animate-spin" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-ink">Creating digital record…</p>
+              <p className="mt-1 text-xs leading-5 text-muted">
+                Uploading the image, generating the integrity hash and signing
+                the record. Keep this page open.
+              </p>
+              <ol className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-[11px] text-ink-2">
+                {["Upload evidence image", "SHA-256 image hash", "Ed25519 signature", "Store record"].map(
+                  (step, index) => (
+                    <li key={step} className="flex items-center gap-1.5">
+                      <span className="flex h-4 w-4 items-center justify-center rounded-full bg-surface-2 text-[9px] font-semibold text-muted">
+                        {index + 1}
+                      </span>
+                      {step}
+                    </li>
+                  )
+                )}
+              </ol>
             </div>
           </div>
-        )}
+        </Panel>
+      )}
 
-        {/* Successfully saved */}
-        {saved && (
-          <div className="rounded-lg border border-green-200 bg-green-50 p-5">
+      {/* No data */}
+      {nothingToSave && (
+        <Panel>
+          <EmptyState
+            icon={FileWarning}
+            title="No test in progress"
+            description="There is no captured image and analysis waiting to be recorded. Start a new field test to create a record."
+            action={
+              <Link href="/test" className={buttonClass({ variant: "primary", size: "sm" })}>
+                <ScanLine size={14} />
+                Start new test
+              </Link>
+            }
+          />
+        </Panel>
+      )}
 
+      {/* Saved */}
+      {saved && (
+        <>
+          <div className="flex animate-pop-in flex-col gap-4 rounded-lg border border-success-line bg-success-soft p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
-
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-green-100 text-green-700">
-                ✓
-              </div>
-
-              <div>
-                <h2 className="font-semibold text-green-800">
-                  Digital Record Created
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-success shadow-card">
+                <CheckCircle2 size={20} />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold text-[#05603A]">
+                  Digital record created
                 </h2>
-
-                <p className="mt-1 text-sm text-green-700">
-                  The record has been stored
-                  with image integrity data
-                  and a digital signature.
+                <p className="mt-0.5 text-xs leading-5 text-ink-2">
+                  Stored with image integrity data and an Ed25519 digital signature.
                 </p>
+                <p className="mt-1.5 font-mono text-[13px] font-medium text-ink">{recordId}</p>
               </div>
-
             </div>
+
+            <Button
+              variant="primary"
+              onClick={() => router.push(`/verify?record=${recordId}`)}
+            >
+              <ShieldCheck size={15} />
+              Verify record
+            </Button>
           </div>
-        )}
 
-        {/* Record information */}
-        {saved && metadata && (
-          <div className="grid gap-6 lg:grid-cols-3">
-
-            {/* Main record */}
-            <div className="rounded-xl border border-[#D9E1EA] bg-white lg:col-span-2">
-
-              <div className="border-b border-[#D9E1EA] px-6 py-5">
-
-                <h2 className="text-lg font-semibold text-[#0B1F3A]">
-                  Record Details
-                </h2>
-
-                <p className="mt-1 text-sm text-[#667085]">
-                  Stored metadata for this field test.
-                </p>
-
-              </div>
-
-              <div className="grid gap-x-8 gap-y-5 p-6 sm:grid-cols-2">
-
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-[#667085]">
-                    Record ID
-                  </p>
-
-                  <p className="mt-1 font-semibold text-[#172033]">
-                    {recordId}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-[#667085]">
-                    Case ID
-                  </p>
-
-                  <p className="mt-1 font-medium text-[#172033]">
-                    {metadata.caseId}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-[#667085]">
-                    Test Kit
-                  </p>
-
-                  <p className="mt-1 font-medium text-[#172033]">
-                    {metadata.testKit}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-[#667085]">
-                    Reagent
-                  </p>
-
-                  <p className="mt-1 font-medium text-[#172033]">
-                    {metadata.reagent}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-[#667085]">
-                    Profile
-                  </p>
-
-                  <p className="mt-1 font-medium text-[#172033]">
-                    {metadata.profileId} v
-                    {metadata.profileVersion}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-[#667085]">
-                    Operator
-                  </p>
-
-                  <p className="mt-1 font-medium text-[#172033]">
-                    {metadata.operatorId}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-[#667085]">
-                    Result
-                  </p>
-
-                  <p className="mt-1 font-semibold text-[#174A7E]">
-                    {analysis?.result ??
-                      "Inconclusive"}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-wide text-[#667085]">
-                    Confidence
-                  </p>
-
-                  <p className="mt-1 font-semibold text-[#172033]">
-                    {typeof analysis?.confidence ===
-                    "number"
-                      ? `${analysis.confidence.toFixed(
-                          1
-                        )}%`
-                      : "—"}
-                  </p>
-                </div>
-
-              </div>
-            </div>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            {/* Record details */}
+            {metadata && (
+              <Panel
+                className="lg:col-span-8"
+                title="Record details"
+                description="Stored metadata for this field test"
+                actions={<ResultBadge result={analysis?.result ?? "Inconclusive"} />}
+                bodyClassName="p-5"
+              >
+                <dl className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2 xl:grid-cols-3">
+                  <DataField label="Record ID" value={recordId} mono />
+                  <DataField label="Case ID" value={metadata.caseId} mono />
+                  <DataField label="Test kit" value={metadata.testKit} />
+                  <DataField label="Reagent" value={metadata.reagent} />
+                  <DataField
+                    label="Profile"
+                    value={`${metadata.profileId} v${metadata.profileVersion}`}
+                    mono
+                  />
+                  <DataField label="Operator" value={metadata.operatorId} mono />
+                  <DataField label="Result" value={analysis?.result ?? "Inconclusive"} />
+                  <DataField
+                    label="Confidence"
+                    value={
+                      typeof analysis?.confidence === "number"
+                        ? `${analysis.confidence.toFixed(1)}%`
+                        : "—"
+                    }
+                  />
+                </dl>
+              </Panel>
+            )}
 
             {/* Location */}
-            <div className="rounded-xl border border-[#D9E1EA] bg-white">
-
-              <div className="border-b border-[#D9E1EA] px-5 py-4">
-
-                <h2 className="font-semibold text-[#0B1F3A]">
-                  Test Location
-                </h2>
-
-                <p className="mt-1 text-xs text-[#667085]">
-                  Device GPS captured during testing.
-                </p>
-
-              </div>
-
-              <div className="space-y-4 p-5">
-
-                {location ? (
-                  <>
-                    <div>
-                      <p className="text-xs uppercase tracking-wide text-[#667085]">
-                        Latitude
-                      </p>
-
-                      <p className="mt-1 font-medium text-[#172033]">
-                        {location.latitude.toFixed(
-                          6
-                        )}
-                      </p>
-                    </div>
-
-                    <div>
-                      <p className="text-xs uppercase tracking-wide text-[#667085]">
-                        Longitude
-                      </p>
-
-                      <p className="mt-1 font-medium text-[#172033]">
-                        {location.longitude.toFixed(
-                          6
-                        )}
-                      </p>
-                    </div>
-
-                    {location.timestamp && (
-                      <div>
-                        <p className="text-xs uppercase tracking-wide text-[#667085]">
-                          GPS Timestamp
-                        </p>
-
-                        <p className="mt-1 text-sm text-[#172033]">
-                          {new Date(
-                            location.timestamp
-                          ).toLocaleString()}
-                        </p>
-                      </div>
-                    )}
-
-                    <div className="rounded-lg bg-[#EAF2F8] p-3">
-                      <p className="text-xs font-medium text-[#174A7E]">
-                        ✓ Location captured
-                      </p>
-                    </div>
-                  </>
-                ) : (
-                  <div className="rounded-lg bg-amber-50 p-4">
-
-                    <p className="text-sm font-medium text-amber-800">
-                      Location unavailable
-                    </p>
-
-                    <p className="mt-1 text-xs text-amber-700">
-                      No GPS coordinates were
-                      available for this test.
-                    </p>
-
+            <Panel
+              className="lg:col-span-4"
+              title="Test location"
+              description="Device GPS captured during testing"
+              bodyClassName="p-5"
+            >
+              {location ? (
+                <dl className="space-y-4">
+                  <div className="flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2.5">
+                    <MapPin size={14} className="shrink-0 text-primary" />
+                    <span className="font-mono text-xs text-ink">
+                      {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)}
+                    </span>
                   </div>
-                )}
-
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Image + integrity */}
-        {saved && (
-          <div className="grid gap-6 lg:grid-cols-2">
+                  <div className="grid grid-cols-2 gap-4">
+                    <DataField label="Latitude" value={location.latitude.toFixed(6)} mono />
+                    <DataField label="Longitude" value={location.longitude.toFixed(6)} mono />
+                  </div>
+                  {location.timestamp && (
+                    <DataField
+                      label="GPS timestamp"
+                      value={new Date(location.timestamp).toLocaleString()}
+                    />
+                  )}
+                </dl>
+              ) : (
+                <Alert tone="warning" title="Location unavailable">
+                  No GPS coordinates were available for this test.
+                </Alert>
+              )}
+            </Panel>
 
             {/* Captured image */}
-            <div className="rounded-xl border border-[#D9E1EA] bg-white">
-
-              <div className="border-b border-[#D9E1EA] px-6 py-4">
-                <h2 className="font-semibold text-[#0B1F3A]">
-                  Captured Test Image
-                </h2>
-              </div>
-
-              <div className="p-6">
-
-                {image ? (
-                  <img
-                    src={image}
-                    alt="Captured field test"
-                    className="max-h-[420px] w-full rounded-lg border border-[#D9E1EA] object-contain"
-                  />
-                ) : (
-                  <div className="flex h-64 items-center justify-center rounded-lg bg-[#F7F9FC] text-sm text-[#667085]">
-                    Image unavailable
-                  </div>
-                )}
-
-              </div>
-            </div>
+            <Panel
+              className="lg:col-span-5"
+              title="Evidence image"
+              bodyClassName="p-4 sm:p-5"
+            >
+              {image ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={image}
+                  alt="Captured field test"
+                  className="max-h-[420px] w-full rounded-md bg-navy-950 object-contain ring-1 ring-navy-800"
+                />
+              ) : (
+                <div className="flex h-64 flex-col items-center justify-center gap-2 rounded-md bg-surface-2 text-xs text-muted">
+                  <ImageOff size={20} />
+                  Image unavailable
+                </div>
+              )}
+            </Panel>
 
             {/* Integrity */}
-            <div className="rounded-xl border border-[#D9E1EA] bg-white">
+            <Panel
+              className="lg:col-span-7"
+              title="Cryptographic integrity"
+              description="Hashes and signature bound to this record"
+              bodyClassName="space-y-5 p-5"
+            >
+              <HashBlock label="Image SHA-256" value={imageHash} placeholder="Hash unavailable" />
 
-              <div className="border-b border-[#D9E1EA] px-6 py-4">
-                <h2 className="font-semibold text-[#0B1F3A]">
-                  Cryptographic Integrity
-                </h2>
+              {signatureData && (
+                <>
+                  <HashBlock label="Digital signature" value={signatureData.signature} />
+
+                  <dl className="grid grid-cols-2 gap-4">
+                    <DataField label="Algorithm" value={signatureData.signature_algorithm} />
+                    <DataField label="Signing key" value={signatureData.signing_key_id} mono />
+                  </dl>
+
+                  <HashBlock
+                    label="Record payload hash"
+                    value={signatureData.record_payload_hash}
+                  />
+
+                  <div className="flex items-start gap-3 rounded-md border border-success-line bg-success-soft p-3.5">
+                    <KeyRound size={15} className="mt-0.5 shrink-0 text-success" />
+                    <p className="text-xs leading-5 text-ink-2">
+                      <span className="font-semibold text-[#05603A]">
+                        Digital signature created.
+                      </span>{" "}
+                      Signed by the NarcoLens backend using Ed25519. The private
+                      signing key remains on the server.
+                    </p>
+                  </div>
+                </>
+              )}
+
+              <div className="flex items-start gap-3 rounded-md border border-line bg-surface-2 p-3.5">
+                <Fingerprint size={15} className="mt-0.5 shrink-0 text-subtle" />
+                <p className="text-xs leading-5 text-muted">
+                  <span className="font-semibold text-ink-2">Tamper detection.</span>{" "}
+                  The image SHA-256 hash checks whether the stored image changed.
+                  The Ed25519 signature provides cryptographic integrity for the
+                  record payload.
+                </p>
               </div>
-
-              <div className="space-y-5 p-6">
-
-                {/* Image hash */}
-                <div>
-
-                  <p className="text-xs font-medium uppercase tracking-wide text-[#667085]">
-                    Image SHA-256
-                  </p>
-
-                  <p className="mt-2 break-all rounded-lg bg-[#F7F9FC] p-3 font-mono text-xs leading-5 text-[#172033]">
-                    {imageHash ||
-                      "Hash unavailable"}
-                  </p>
-
-                </div>
-
-                {/* Digital signature */}
-                {signatureData && (
-                  <>
-                    <div>
-
-                      <p className="text-xs font-medium uppercase tracking-wide text-[#667085]">
-                        Digital Signature
-                      </p>
-
-                      <div className="mt-2 rounded-lg bg-[#F7F9FC] p-3">
-
-                        <p className="break-all font-mono text-xs leading-5 text-[#172033]">
-                          {signatureData.signature}
-                        </p>
-
-                      </div>
-
-                    </div>
-
-                    <div className="grid gap-4 sm:grid-cols-2">
-
-                      <div>
-                        <p className="text-xs text-[#667085]">
-                          Algorithm
-                        </p>
-
-                        <p className="mt-1 text-sm font-medium text-[#172033]">
-                          {signatureData.signature_algorithm}
-                        </p>
-                      </div>
-
-                      <div>
-                        <p className="text-xs text-[#667085]">
-                          Signing Key
-                        </p>
-
-                        <p className="mt-1 text-sm font-medium text-[#172033]">
-                          {signatureData.signing_key_id}
-                        </p>
-                      </div>
-
-                    </div>
-
-                    <div>
-
-                      <p className="text-xs font-medium uppercase tracking-wide text-[#667085]">
-                        Record Payload Hash
-                      </p>
-
-                      <p className="mt-2 break-all rounded-lg bg-[#F7F9FC] p-3 font-mono text-xs leading-5 text-[#172033]">
-                        {signatureData.record_payload_hash}
-                      </p>
-
-                    </div>
-
-                    <div className="rounded-lg border border-green-200 bg-green-50 p-4">
-
-                      <p className="text-sm font-semibold text-green-800">
-                        ✓ Digital signature created
-                      </p>
-
-                      <p className="mt-1 text-xs leading-5 text-green-700">
-                        This record was signed by the
-                        NarcoLens backend using Ed25519.
-                        The private signing key remains
-                        on the server.
-                      </p>
-
-                    </div>
-                  </>
-                )}
-
-                <div className="rounded-lg border border-[#D9E1EA] bg-[#F7F9FC] p-4">
-
-                  <p className="text-sm font-medium text-[#172033]">
-                    Tamper detection
-                  </p>
-
-                  <p className="mt-1 text-xs leading-5 text-[#667085]">
-                    The image SHA-256 hash checks
-                    whether the stored image changed.
-                    The Ed25519 signature provides
-                    cryptographic integrity for the
-                    record payload.
-                  </p>
-
-                </div>
-
-              </div>
-            </div>
+            </Panel>
           </div>
-        )}
 
-        {/* Actions */}
-        {saved && (
-          <div className="flex flex-col gap-3 border-t border-[#D9E1EA] pt-6 sm:flex-row">
-
-            <button
-              onClick={() =>
-                router.push(
-                  `/verify?record=${recordId}`
-                )
-              }
-              className="rounded-lg bg-[#174A7E] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#123B64]"
+          {/* Actions */}
+          <div className="flex flex-col gap-2.5 border-t border-line pt-6 sm:flex-row sm:flex-wrap">
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={() => router.push(`/verify?record=${recordId}`)}
             >
-              Verify Record
-            </button>
-
-            <button
-              onClick={() =>
-                router.push(
-                  "/test-records"
-                )
-              }
-              className="rounded-lg border border-[#D9E1EA] bg-white px-5 py-3 text-sm font-semibold text-[#172033] transition hover:bg-[#F7F9FC]"
-            >
-              View Test Records
-            </button>
-
-            <button
-              onClick={() =>
-                router.push("/test")
-              }
-              className="rounded-lg border border-[#D9E1EA] bg-white px-5 py-3 text-sm font-semibold text-[#172033] transition hover:bg-[#F7F9FC]"
-            >
-              Start New Test
-            </button>
-
-            <button
-              onClick={() =>
-                router.push("/")
-              }
-              className="rounded-lg border border-[#D9E1EA] bg-white px-5 py-3 text-sm font-semibold text-[#172033] transition hover:bg-[#F7F9FC]"
-            >
-              Back to Dashboard
-            </button>
-
+              <ShieldCheck size={15} />
+              Verify record
+            </Button>
+            <Button size="lg" onClick={() => router.push("/test-records")}>
+              <ClipboardList size={15} />
+              View test records
+            </Button>
+            <Button size="lg" onClick={() => router.push("/test")}>
+              <ScanLine size={15} />
+              Start new test
+            </Button>
+            <Button variant="ghost" size="lg" onClick={() => router.push("/")}>
+              <Home size={15} />
+              Back to dashboard
+              <ArrowRight size={14} />
+            </Button>
           </div>
-        )}
+        </>
+      )}
 
-        {/* Disclaimer */}
-        <div className="rounded-lg border border-[#D9E1EA] bg-white p-4">
-
-          <p className="text-xs leading-5 text-[#667085]">
-
-            <span className="font-semibold text-[#172033]">
-              Prototype notice:
-            </span>{" "}
-
-            NarcoLens provides presumptive digital
-            analysis for demonstration purposes.
-            Results do not replace confirmatory
-            laboratory testing.
-
-          </p>
-
-        </div>
-
-      </div>
-    </AppShell>
+      <Notice title="Prototype notice.">
+        NarcoLens provides presumptive digital analysis for demonstration
+        purposes. Results do not replace confirmatory laboratory testing.
+      </Notice>
+    </div>
   );
 }

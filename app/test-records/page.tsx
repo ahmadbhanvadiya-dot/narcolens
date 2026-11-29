@@ -1,59 +1,82 @@
-
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
-  AlertCircle,
-  AlertTriangle,
-  CheckCircle2,
+  ArrowDown,
+  ArrowUp,
+    CalendarDays,
+  ChevronLeft,
   ChevronRight,
   ClipboardList,
   RefreshCw,
+  ScanLine,
   Search,
+  SearchX,
   ShieldCheck,
-  XCircle,
+  X,
 } from "lucide-react";
 
-import { supabase } from "@/lib/supabase";
-import AppShell from "@/app/components/AppShell";
+import { IntegrityBadge, ResultBadge } from "@/app/components/badges";
+import {
+  Alert,
+  Button,
+  EmptyState,
+  Notice,
+  PageHeader,
+  Skeleton,
+  buttonClass,
+  cx,
+} from "@/app/components/ui";
+import {
+  RESULT_COLOR,
+  RESULT_KINDS,
+  RESULT_LABEL,
+  dayKey,
+  fetchTestRecords,
+  formatDate,
+  formatLocation,
+  formatTime,
+  isSigned,
+  recordDate,
+  resultKind,
+  type ResultKind,
+  type TestRecord,
+} from "@/lib/records";
 
-type TestRecord = {
-  id: string;
-  record_id: string;
-  case_id: string | null;
-  test_kit: string | null;
-  reagent: string | null;
-  profile_id: string | null;
-  profile_version: string | null;
-  result: string | null;
-  confidence: number | null;
-  operator_id: string | null;
-  latitude: number | null;
-  longitude: number | null;
-  tested_at: string | null;
-  created_at?: string | null;
-  image_hash: string | null;
-  verification_status: string | null;
-};
+type ResultFilter = "all" | Exclude<ResultKind, "unknown">;
+type IntegrityFilter = "all" | "signed" | "unsigned";
 
-type Filter = "All" | "Negative" | "Positive" | "Inconclusive";
+const PAGE_SIZES = [10, 25, 50];
 
-const filters: Filter[] = [
-  "All",
-  "Negative",
-  "Positive",
-  "Inconclusive",
-];
+const noopSubscribe = () => () => {};
 
 export default function TestRecordsPage() {
   const [records, setRecords] = useState<TestRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<Filter>("All");
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+
+  const [search, setSearch] = useState("");
+  /* ?result=… from dashboard links sets the initial result filter */
+  const urlResult = useSyncExternalStore(
+    noopSubscribe,
+    () => new URLSearchParams(window.location.search).get("result")?.toLowerCase() ?? null,
+    () => null
+  );
+  const [chosenResult, setResultFilter] = useState<ResultFilter | null>(null);
+  const resultFilter: ResultFilter =
+    chosenResult ??
+    (urlResult && (RESULT_KINDS as string[]).includes(urlResult)
+      ? (urlResult as ResultFilter)
+      : "all");
+  const [integrityFilter, setIntegrityFilter] = useState<IntegrityFilter>("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [sortAsc, setSortAsc] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   useEffect(() => {
     void loadRecords();
@@ -61,20 +84,10 @@ export default function TestRecordsPage() {
 
   async function loadRecords() {
     try {
-      setLoading(true);
       setRefreshing(true);
       setError("");
 
-      const { data, error: queryError } = await supabase
-        .from("test_records")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (queryError) {
-        throw new Error(queryError.message);
-      }
-
-      setRecords((data ?? []) as TestRecord[]);
+      setRecords(await fetchTestRecords());
       setLastUpdated(new Date());
     } catch (err) {
       console.error("Unable to load test records:", err);
@@ -90,17 +103,50 @@ export default function TestRecordsPage() {
     }
   }
 
+  /* Filter changes always return to the first page */
+  function update<T>(setter: (value: T) => void) {
+    return (value: T) => {
+      setter(value);
+      setPage(1);
+    };
+  }
+
+  const counts = useMemo(() => {
+    const result: Record<ResultKind, number> = {
+      negative: 0,
+      positive: 0,
+      inconclusive: 0,
+      unknown: 0,
+    };
+
+    for (const record of records) result[resultKind(record.result)] += 1;
+
+    return result;
+  }, [records]);
+
   const filteredRecords = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return records.filter((record) => {
-      const normalizedResult = record.result?.toLowerCase();
+    const filtered = records.filter((record) => {
+      if (resultFilter !== "all" && resultKind(record.result) !== resultFilter) {
+        return false;
+      }
 
-      const matchesFilter =
-        filter === "All" ||
-        normalizedResult === filter.toLowerCase();
+      if (integrityFilter === "signed" && !isSigned(record)) return false;
+      if (integrityFilter === "unsigned" && isSigned(record)) return false;
 
-      const searchableFields = [
+      if (dateFrom || dateTo) {
+        const date = recordDate(record);
+        if (!date) return false;
+
+        const key = dayKey(new Date(date));
+        if (dateFrom && key < dateFrom) return false;
+        if (dateTo && key > dateTo) return false;
+      }
+
+      if (!query) return true;
+
+      return [
         record.record_id,
         record.case_id,
         record.reagent,
@@ -108,560 +154,510 @@ export default function TestRecordsPage() {
         record.profile_version,
         record.operator_id,
         record.test_kit,
-      ];
-
-      const matchesSearch =
-        !query ||
-        searchableFields.some((field) =>
-          field?.toLowerCase().includes(query)
-        );
-
-      return matchesFilter && matchesSearch;
+      ].some((field) => field?.toLowerCase().includes(query));
     });
-  }, [records, search, filter]);
 
-  const totalCount = records.length;
+    return sortAsc ? [...filtered].reverse() : filtered;
+  }, [records, search, resultFilter, integrityFilter, dateFrom, dateTo, sortAsc]);
 
-  const positiveCount = records.filter(
-    (record) => record.result?.toLowerCase() === "positive"
-  ).length;
+  const pageCount = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageStart = (currentPage - 1) * pageSize;
+  const pageRecords = filteredRecords.slice(pageStart, pageStart + pageSize);
 
-  const negativeCount = records.filter(
-    (record) => record.result?.toLowerCase() === "negative"
-  ).length;
+  const hasFilters =
+    Boolean(search) ||
+    resultFilter !== "all" ||
+    integrityFilter !== "all" ||
+    Boolean(dateFrom) ||
+    Boolean(dateTo);
 
-  const inconclusiveCount = records.filter(
-    (record) => record.result?.toLowerCase() === "inconclusive"
-  ).length;
-
-  function formatDate(date: string | null | undefined) {
-    if (!date) return "—";
-
-    const parsedDate = new Date(date);
-
-    if (Number.isNaN(parsedDate.getTime())) {
-      return "—";
-    }
-
-    return parsedDate.toLocaleString([], {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+  function clearFilters() {
+    setSearch("");
+    setResultFilter("all");
+    setIntegrityFilter("all");
+    setDateFrom("");
+    setDateTo("");
+    setPage(1);
   }
 
+  const tabs: { value: ResultFilter; label: string; count: number }[] = [
+    { value: "all", label: "All records", count: records.length },
+    ...RESULT_KINDS.map((kind) => ({
+      value: kind,
+      label: RESULT_LABEL[kind],
+      count: counts[kind],
+    })),
+  ];
+
   return (
-    <AppShell
-      title="Test Records"
-      section="Record Management"
-    >
-      <div className="mx-auto max-w-7xl space-y-6">
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Record management"
+        title="Test Records"
+        description="Search, filter and review digitally recorded presumptive field-test results."
+        actions={
+          <>
+            <Button onClick={() => void loadRecords()} disabled={refreshing}>
+              <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+              {refreshing ? "Refreshing" : "Refresh"}
+            </Button>
+            <Link href="/test" className={buttonClass({ variant: "primary" })}>
+              <ScanLine size={15} />
+              New test
+            </Link>
+          </>
+        }
+      />
 
-        {/* Page heading */}
-
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-[#174A7E]">
-              Field Operations / Records
-            </p>
-
-            <h1 className="text-2xl font-semibold tracking-tight text-[#0B1F3A]">
-              Test Records
-            </h1>
-
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-[#667085]">
-              Search, review, and access digitally recorded
-              presumptive field-test results.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => void loadRecords()}
-            disabled={refreshing}
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md border border-[#D9E1EA] bg-white px-4 text-sm font-medium text-[#174A7E] transition hover:bg-[#F3F6F9] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <RefreshCw
-              size={15}
-              className={refreshing ? "animate-spin" : ""}
-            />
-            {refreshing ? "Refreshing..." : "Refresh Records"}
-          </button>
-        </div>
-
-        {/* Error message */}
-
-        {error && (
-          <div
-            role="alert"
-            className="flex flex-col justify-between gap-3 border border-red-200 bg-red-50 px-4 py-3 sm:flex-row sm:items-center"
-          >
-            <div className="flex items-start gap-2">
-              <AlertCircle
-                size={17}
-                className="mt-0.5 shrink-0 text-red-700"
-              />
-              <div>
-                <p className="text-sm font-medium text-red-800">
-                  Could not load records
-                </p>
-                <p className="mt-1 break-words text-xs text-red-700">
-                  {error}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void loadRecords()}
-              disabled={refreshing}
-              className="self-start text-sm font-medium text-red-800 underline underline-offset-2 disabled:opacity-50 sm:self-center"
-            >
+      {error && (
+        <Alert
+          tone="danger"
+          title="Could not load records"
+          action={
+            <Button size="sm" onClick={() => void loadRecords()} disabled={refreshing}>
               Try again
-            </button>
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
+      )}
+
+      <section className="overflow-hidden rounded-lg border border-line bg-white shadow-card">
+        {/* Result tabs */}
+        <div className="overflow-x-auto border-b border-line scrollbar-thin">
+          <div role="tablist" aria-label="Filter by result" className="flex min-w-max px-2">
+            {tabs.map((tab) => {
+              const active = resultFilter === tab.value;
+
+              return (
+                <button
+                  key={tab.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => update(setResultFilter)(tab.value)}
+                  className={cx(
+                    "relative flex h-11 items-center gap-2 px-3 text-[13px] font-medium transition-colors",
+                    active ? "text-ink" : "text-muted hover:text-ink"
+                  )}
+                >
+                  {tab.value !== "all" && (
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ background: RESULT_COLOR[tab.value] }}
+                    />
+                  )}
+                  {tab.label}
+                  <span
+                    className={cx(
+                      "rounded px-1.5 py-0.5 text-[11px] tabular-nums",
+                      active ? "bg-navy-900 text-white" : "bg-surface-2 text-muted"
+                    )}
+                  >
+                    {loading ? "–" : tab.count}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={cx(
+                      "absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary transition-opacity duration-200",
+                      active ? "opacity-100" : "opacity-0"
+                    )}
+                  />
+                </button>
+              );
+            })}
           </div>
-        )}
-
-        {/* Summary cards */}
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <SummaryCard
-            label="Total Records"
-            value={totalCount}
-            icon={<ClipboardList size={17} />}
-            loading={loading}
-          />
-
-          <SummaryCard
-            label="Positive"
-            value={positiveCount}
-            icon={<XCircle size={17} />}
-            loading={loading}
-          />
-
-          <SummaryCard
-            label="Negative"
-            value={negativeCount}
-            icon={<CheckCircle2 size={17} />}
-            loading={loading}
-          />
-
-          <SummaryCard
-            label="Inconclusive"
-            value={inconclusiveCount}
-            icon={<AlertTriangle size={17} />}
-            loading={loading}
-          />
         </div>
 
-        {/* Search and filters */}
-
-        <section className="border border-[#D9E1EA] bg-white">
-          <div className="flex flex-col gap-4 p-4 lg:flex-row lg:items-end lg:justify-between">
-
-            <div className="w-full flex-1">
-              <label
-                htmlFor="record-search"
-                className="mb-2 block text-xs font-semibold uppercase tracking-wide text-[#667085]"
-              >
-                Search records
-              </label>
-
-              <div className="relative">
-                <Search
-                  size={16}
-                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#98A2B3]"
-                />
-
-                <input
-                  id="record-search"
-                  type="search"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Record ID, case, reagent, profile or operator..."
-                  className="h-10 w-full rounded-md border border-[#D9E1EA] bg-white pl-9 pr-3 text-sm text-[#172033] outline-none transition placeholder:text-[#98A2B3] focus:border-[#174A7E] focus:ring-2 focus:ring-[#174A7E]/10"
-                />
-              </div>
-            </div>
-
-            <div className="shrink-0">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#667085]">
-                Filter by result
-              </p>
-
-              <div className="flex flex-wrap gap-2">
-                {filters.map((option) => {
-                  const active = filter === option;
-
-                  return (
-                    <button
-                      key={option}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setFilter(option)}
-                      className={`rounded-md border px-3 py-2 text-xs font-medium transition ${
-                        active
-                          ? "border-[#174A7E] bg-[#174A7E] text-white"
-                          : "border-[#D9E1EA] bg-white text-[#667085] hover:bg-[#F3F6F9] hover:text-[#172033]"
-                      }`}
-                    >
-                      {option}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+        {/* Toolbar */}
+        <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              size={15}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle"
+            />
+            <input
+              type="search"
+              aria-label="Search records"
+              value={search}
+              onChange={(event) => update(setSearch)(event.target.value)}
+              placeholder="Search record ID, case, reagent, profile or operator"
+              className="h-9 w-full rounded-md border border-line bg-white pl-9 pr-3 text-[13px] text-ink outline-none transition placeholder:text-subtle focus:border-primary focus:ring-3 focus:ring-primary/10"
+            />
           </div>
 
-          <div className="flex flex-col justify-between gap-2 border-t border-[#E8EDF3] bg-[#F7F9FC] px-4 py-3 sm:flex-row sm:items-center">
-            <p className="text-xs text-[#667085]">
-              Showing{" "}
-              <span className="font-semibold text-[#172033]">
-                {loading ? "—" : filteredRecords.length}
-              </span>{" "}
-              of{" "}
-              <span className="font-semibold text-[#172033]">
-                {loading ? "—" : records.length}
-              </span>{" "}
-              records
-            </p>
-
-            <p className="text-xs text-[#98A2B3]">
-              {lastUpdated
-                ? `Last synced ${lastUpdated.toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}`
-                : "Awaiting synchronization"}
-            </p>
-          </div>
-        </section>
-
-        {/* Records table */}
-
-        <section className="overflow-hidden border border-[#D9E1EA] bg-white">
-          <div className="flex flex-col justify-between gap-1 border-b border-[#D9E1EA] px-4 py-4 sm:flex-row sm:items-center sm:px-5">
-            <div>
-              <h2 className="text-sm font-semibold text-[#0B1F3A]">
-                Recorded Tests
-              </h2>
-              <p className="mt-1 text-xs text-[#667085]">
-                Select a record ID to inspect its integrity verification.
-              </p>
-            </div>
-
-            <span className="text-xs text-[#667085]">
-              Source: Supabase
-            </span>
-          </div>
-
-          {loading ? (
-            <div className="px-5 py-14 text-center">
-              <RefreshCw
-                size={21}
-                className="mx-auto animate-spin text-[#174A7E]"
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-md border border-line bg-white pl-2.5 focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/10">
+              <CalendarDays size={14} className="shrink-0 text-subtle" />
+              <label className="sr-only" htmlFor="date-from">From date</label>
+              <input
+                id="date-from"
+                type="date"
+                value={dateFrom}
+                max={dateTo || undefined}
+                onChange={(event) => update(setDateFrom)(event.target.value)}
+                className="h-9 w-[118px] bg-transparent text-xs text-ink outline-none"
               />
-              <p className="mt-3 text-sm font-medium text-[#172033]">
-                Loading records
-              </p>
-              <p className="mt-1 text-xs text-[#667085]">
-                Retrieving stored field-test records...
-              </p>
-            </div>
-          ) : error ? (
-            <div className="px-5 py-12 text-center">
-              <AlertCircle
-                size={22}
-                className="mx-auto text-[#B42318]"
+              <span className="text-xs text-subtle">–</span>
+              <label className="sr-only" htmlFor="date-to">To date</label>
+              <input
+                id="date-to"
+                type="date"
+                value={dateTo}
+                min={dateFrom || undefined}
+                onChange={(event) => update(setDateTo)(event.target.value)}
+                className="h-9 w-[118px] bg-transparent pr-2 text-xs text-ink outline-none"
               />
-              <p className="mt-3 text-sm font-medium text-[#172033]">
-                Records are unavailable
-              </p>
-              <p className="mt-1 text-xs text-[#667085]">
-                Resolve the connection issue and try refreshing.
-              </p>
             </div>
-          ) : filteredRecords.length === 0 ? (
-            <div className="px-5 py-14 text-center">
-              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-md border border-[#D9E1EA] bg-[#F7F9FC]">
-                <ClipboardList
-                  size={19}
-                  className="text-[#667085]"
-                />
+
+            <label className="sr-only" htmlFor="integrity-filter">Integrity</label>
+            <select
+              id="integrity-filter"
+              value={integrityFilter}
+              onChange={(event) =>
+                update(setIntegrityFilter)(event.target.value as IntegrityFilter)
+              }
+              className="h-9 rounded-md border border-line bg-white px-2.5 text-xs font-medium text-ink-2 outline-none focus:border-primary focus:ring-3 focus:ring-primary/10"
+            >
+              <option value="all">All integrity states</option>
+              <option value="signed">Signed records</option>
+              <option value="unsigned">Unsigned / legacy</option>
+            </select>
+
+            {hasFilters && (
+              <Button variant="ghost" size="sm" onClick={clearFilters}>
+                <X size={13} />
+                Clear
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {/* Content */}
+        {loading ? (
+          <div className="divide-y divide-line">
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} className="flex items-center gap-6 px-5 py-4">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="hidden h-4 w-32 md:block" />
+                <Skeleton className="hidden h-6 w-20 md:block" />
+                <Skeleton className="hidden h-4 w-16 lg:block" />
+                <Skeleton className="ml-auto h-4 w-28" />
               </div>
-
-              <p className="mt-3 text-sm font-semibold text-[#172033]">
-                {records.length === 0
-                  ? "No test records yet"
-                  : "No matching records"}
-              </p>
-
-              <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-[#667085]">
-                {records.length === 0
-                  ? "Completed records will appear here once saved."
-                  : "Try a different search term or select another result filter."}
-              </p>
-
-              {records.length === 0 && (
-                <Link
-                  href="/test"
-                  className="mt-4 inline-flex h-9 items-center justify-center rounded-md bg-[#0B1F3A] px-4 text-xs font-medium text-white transition hover:bg-[#17365F]"
-                >
-                  Start New Test
+            ))}
+          </div>
+        ) : error && records.length === 0 ? (
+          <EmptyState
+            icon={ClipboardList}
+            title="Records are unavailable"
+            description="Resolve the connection issue and try refreshing."
+          />
+        ) : filteredRecords.length === 0 ? (
+          records.length === 0 ? (
+            <EmptyState
+              icon={ClipboardList}
+              title="No test records yet"
+              description="Completed records will appear here once saved."
+              action={
+                <Link href="/test" className={buttonClass({ variant: "primary", size: "sm" })}>
+                  Start new test
                 </Link>
-              )}
-            </div>
+              }
+            />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1100px] border-collapse text-left">
-                <thead className="border-b border-[#D9E1EA] bg-[#F7F9FC]">
-                  <tr>
-                    <TableHeader>Record ID</TableHeader>
-                    <TableHeader>Case ID</TableHeader>
-                    <TableHeader>Reagent</TableHeader>
-                    <TableHeader>Profile</TableHeader>
-                    <TableHeader>Result</TableHeader>
-                    <TableHeader>Confidence</TableHeader>
-                    <TableHeader>Operator</TableHeader>
-                    <TableHeader>Date / Time</TableHeader>
-                    <TableHeader>Record Status</TableHeader>
-                    <TableHeader> </TableHeader>
+            <EmptyState
+              icon={SearchX}
+              title="No matching records"
+              description="Try a different search term, date range or result filter."
+              action={
+                <Button size="sm" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              }
+            />
+          )
+        ) : (
+          <>
+            {/* Desktop table */}
+            <div className="relative hidden overflow-x-auto scrollbar-thin md:block">
+              <table className="w-full min-w-[900px] text-left">
+                <thead>
+                  <tr className="border-b border-line bg-surface-2">
+                    <Th>Record</Th>
+                    <Th>Reagent / profile</Th>
+                    <Th>Result</Th>
+                    <Th>Confidence</Th>
+                    <Th>Operator</Th>
+                    <Th>
+                      <button
+                        type="button"
+                        onClick={() => setSortAsc((value) => !value)}
+                        className="inline-flex items-center gap-1 hover:text-ink"
+                        aria-label={`Sort by date ${sortAsc ? "descending" : "ascending"}`}
+                      >
+                        Date & time
+                        {sortAsc ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
+                      </button>
+                    </Th>
+                    <Th>Integrity</Th>
+                    <Th>
+                      <span className="sr-only">Action</span>
+                    </Th>
                   </tr>
                 </thead>
 
-                <tbody className="divide-y divide-[#E8EDF3]">
-                  {filteredRecords.map((record) => (
-                    <tr
-                      key={record.id}
-                      className="transition hover:bg-[#F8FAFC]"
-                    >
-                      <td className="whitespace-nowrap px-4 py-4">
-                        <Link
-                          href={`/verify?record=${encodeURIComponent(
-                            record.record_id
-                          )}`}
-                          className="font-mono text-xs font-semibold text-[#174A7E] hover:underline hover:underline-offset-2"
-                        >
-                          {record.record_id}
-                        </Link>
-                      </td>
+                <tbody className="divide-y divide-line">
+                  {pageRecords.map((record) => {
+                    const date = recordDate(record);
+                    const href = `/verify?record=${encodeURIComponent(record.record_id)}`;
 
-                      <td className="whitespace-nowrap px-4 py-4 text-sm text-[#172033]">
-                        {record.case_id || "—"}
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4 text-sm text-[#172033]">
-                        {record.reagent || record.test_kit || "—"}
-                      </td>
-
-                      <td className="px-4 py-4">
-                        {record.profile_id ? (
-                          <div>
-                            <p className="whitespace-nowrap text-xs font-medium text-[#172033]">
-                              {record.profile_id}
-                            </p>
-                            <p className="mt-1 text-[11px] text-[#667085]">
-                              Version {record.profile_version || "—"}
-                            </p>
-                          </div>
-                        ) : (
-                          <span className="text-sm text-[#98A2B3]">
-                            —
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4">
-                        <ResultBadge result={record.result} />
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4 text-sm tabular-nums text-[#172033]">
-                        {record.confidence != null
-                          ? `${record.confidence}%`
-                          : "—"}
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4 text-sm text-[#172033]">
-                        {record.operator_id || "—"}
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4 text-xs text-[#667085]">
-                        {formatDate(record.tested_at || record.created_at)}
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4">
-                        <RecordStatus
-                          status={record.verification_status}
-                        />
-                      </td>
-
-                      <td className="whitespace-nowrap px-4 py-4 text-right">
-                        <Link
-                          href={`/verify?record=${encodeURIComponent(
-                            record.record_id
-                          )}`}
-                          aria-label={`Verify record ${record.record_id}`}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#667085] transition hover:bg-[#EAF2F8] hover:text-[#174A7E] focus:outline-none focus:ring-2 focus:ring-[#174A7E]/30"
-                        >
-                          <ChevronRight size={16} />
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
+                    return (
+                      <tr key={record.id} className="transition-colors hover:bg-surface-2">
+                        <td className="px-4 py-3">
+                          <Link
+                            href={href}
+                            className="whitespace-nowrap font-mono text-xs font-medium text-ink hover:text-primary"
+                          >
+                            {record.record_id}
+                          </Link>
+                          <p className="mt-0.5 max-w-[200px] truncate text-[11px] text-muted">
+                            {record.case_id || "No case reference"}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="max-w-[180px] truncate text-xs text-ink">
+                            {record.reagent || record.test_kit || "—"}
+                          </p>
+                          <p className="mt-0.5 font-mono text-[11px] text-muted">
+                            {record.profile_id
+                              ? `${record.profile_id} v${record.profile_version || "—"}`
+                              : "—"}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <ResultBadge result={record.result} />
+                        </td>
+                        <td className="px-4 py-3">
+                          <Confidence value={record.confidence} />
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-ink-2">
+                          {record.operator_id || "—"}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          <p className="text-xs text-ink">{formatDate(date)}</p>
+                          <p className="mt-0.5 text-[11px] tabular-nums text-muted">
+                            {formatTime(date)}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <IntegrityBadge record={record} />
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <Link
+                            href={href}
+                            aria-label={`Verify record ${record.record_id}`}
+                            title="Verify record"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-primary-soft hover:text-primary"
+                          >
+                            <ShieldCheck size={15} />
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
-          )}
-        </section>
 
-        {/* Presumptive-result notice */}
+            {/* Mobile cards */}
+            <ul className="divide-y divide-line md:hidden">
+              {pageRecords.map((record) => {
+                const date = recordDate(record);
+                const location = formatLocation(record.latitude, record.longitude, 3);
 
-        <div className="flex items-start gap-3 border border-[#D9E1EA] bg-white px-4 py-4">
-          <ShieldCheck
-            size={18}
-            className="mt-0.5 shrink-0 text-[#174A7E]"
-          />
+                return (
+                  <li key={record.id}>
+                    <Link
+                      href={`/verify?record=${encodeURIComponent(record.record_id)}`}
+                      className="block px-4 py-3.5 transition-colors active:bg-surface-2"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-mono text-xs font-medium text-ink">
+                            {record.record_id}
+                          </p>
+                          <p className="mt-0.5 truncate text-[11px] text-muted">
+                            {record.case_id || "No case reference"} ·{" "}
+                            {record.reagent || record.test_kit || "—"}
+                          </p>
+                        </div>
+                        <ResultBadge result={record.result} />
+                      </div>
 
-          <p className="text-xs leading-5 text-[#667085]">
-            <span className="font-semibold text-[#0B1F3A]">
-              Important notice.
-            </span>{" "}
-            NarcoLens supports digital documentation and prototype
-            interpretation of presumptive field-test results. A stored
-            record or successful integrity check does not establish the
-            accuracy of the underlying test result. Confirmatory laboratory
-            testing remains necessary where applicable.
-          </p>
-        </div>
-      </div>
-    </AppShell>
-  );
-}
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                        <span>
+                          {formatDate(date)} · {formatTime(date)}
+                          {location && <> · {location}</>}
+                        </span>
+                        <IntegrityBadge record={record} />
+                      </div>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
 
-/* Summary card */
+            {/* Pagination */}
+            <div className="flex flex-col gap-3 border-t border-line bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="flex items-center gap-3 text-xs text-muted">
+                <span>
+                  <span className="font-medium tabular-nums text-ink">
+                    {pageStart + 1}–{Math.min(pageStart + pageSize, filteredRecords.length)}
+                  </span>{" "}
+                  of{" "}
+                  <span className="font-medium tabular-nums text-ink">
+                    {filteredRecords.length}
+                  </span>
+                  {filteredRecords.length !== records.length && (
+                    <> (filtered from {records.length})</>
+                  )}
+                </span>
 
-function SummaryCard({
-  label,
-  value,
-  icon,
-  loading,
-}: {
-  label: string;
-  value: number;
-  icon: React.ReactNode;
-  loading: boolean;
-}) {
-  return (
-    <div className="border border-[#D9E1EA] bg-white p-4 transition hover:border-[#B8C7D8]">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs font-medium text-[#667085]">
-          {label}
-        </p>
+                <label className="sr-only" htmlFor="page-size">Rows per page</label>
+                <select
+                  id="page-size"
+                  value={pageSize}
+                  onChange={(event) => update(setPageSize)(Number(event.target.value))}
+                  className="h-7 rounded border border-line bg-white px-1.5 text-xs text-ink-2 outline-none focus:border-primary"
+                >
+                  {PAGE_SIZES.map((size) => (
+                    <option key={size} value={size}>
+                      {size} / page
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-[#EAF2F8] text-[#174A7E]">
-          {icon}
-        </div>
-      </div>
+              <div className="flex items-center gap-1">
+                <Button
+                  size="sm"
+                  onClick={() => setPage(currentPage - 1)}
+                  disabled={currentPage === 1}
+                  aria-label="Previous page"
+                  className="w-8 px-0"
+                >
+                  <ChevronLeft size={14} />
+                </Button>
 
-      <p className="mt-4 text-2xl font-semibold tracking-tight tabular-nums text-[#0B1F3A]">
-        {loading ? "—" : value.toLocaleString()}
+                {pageNumbers(currentPage, pageCount).map((value, index) =>
+                  value === null ? (
+                    <span key={`gap-${index}`} className="w-6 text-center text-xs text-subtle">
+                      …
+                    </span>
+                  ) : (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setPage(value)}
+                      aria-current={value === currentPage ? "page" : undefined}
+                      className={cx(
+                        "h-8 min-w-8 rounded-md px-2 text-xs font-medium tabular-nums transition-colors",
+                        value === currentPage
+                          ? "bg-navy-900 text-white"
+                          : "text-ink-2 hover:bg-white"
+                      )}
+                    >
+                      {value}
+                    </button>
+                  )
+                )}
+
+                <Button
+                  size="sm"
+                  onClick={() => setPage(currentPage + 1)}
+                  disabled={currentPage === pageCount}
+                  aria-label="Next page"
+                  className="w-8 px-0"
+                >
+                  <ChevronRight size={14} />
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
+
+      <p className="text-[11px] text-subtle">
+        Source: Supabase · test_records
+        {lastUpdated && (
+          <>
+            {" "}· Last synced{" "}
+            {lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+          </>
+        )}
       </p>
 
-      <p className="mt-1 text-[11px] text-[#98A2B3]">
-        Stored records
-      </p>
+      <Notice title="Important notice.">
+        NarcoLens supports digital documentation and prototype interpretation
+        of presumptive field-test results. A stored record or successful
+        integrity check does not establish the accuracy of the underlying test
+        result. Confirmatory laboratory testing remains necessary where
+        applicable.
+      </Notice>
     </div>
   );
 }
 
-/* Table header */
+/* ==========================================================
+   Local components
+   ========================================================== */
 
-function TableHeader({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+function pageNumbers(current: number, count: number): (number | null)[] {
+  if (count <= 7) {
+    return Array.from({ length: count }, (_, i) => i + 1);
+  }
+
+  const pages = new Set([1, count, current - 1, current, current + 1]);
+  const sorted = [...pages].filter((p) => p >= 1 && p <= count).sort((a, b) => a - b);
+  const result: (number | null)[] = [];
+
+  sorted.forEach((value, index) => {
+    if (index > 0 && value - sorted[index - 1] > 1) result.push(null);
+    result.push(value);
+  });
+
+  return result;
+}
+
+function Th({ children }: { children: React.ReactNode }) {
   return (
-    <th className="whitespace-nowrap px-4 py-3 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#667085]">
+    <th
+      scope="col"
+      className="whitespace-nowrap px-4 py-2.5 text-[11px] font-medium text-muted first:pl-5 last:pr-5"
+    >
       {children}
     </th>
   );
 }
 
-/* Result badge */
-
-function ResultBadge({
-  result,
-}: {
-  result: string | null;
-}) {
-  const normalized = result?.toLowerCase();
-
-  if (normalized === "positive") {
-    return (
-      <span className="inline-flex items-center gap-1.5 border border-[#FECACA] bg-[#FEF3F2] px-2 py-1 text-[11px] font-medium text-[#B42318]">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#B42318]" />
-        Positive
-      </span>
-    );
+function Confidence({ value }: { value: number | null }) {
+  if (value == null) {
+    return <span className="text-xs text-subtle">—</span>;
   }
 
-  if (normalized === "negative") {
-    return (
-      <span className="inline-flex items-center gap-1.5 border border-[#ABEFC6] bg-[#ECFDF3] px-2 py-1 text-[11px] font-medium text-[#027A48]">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#027A48]" />
-        Negative
-      </span>
-    );
-  }
-
-  if (normalized === "inconclusive") {
-    return (
-      <span className="inline-flex items-center gap-1.5 border border-[#FEDF89] bg-[#FFFAEB] px-2 py-1 text-[11px] font-medium text-[#B54708]">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#B54708]" />
-        Inconclusive
-      </span>
-    );
-  }
+  const clamped = Math.max(0, Math.min(100, value));
 
   return (
-    <span className="inline-flex border border-[#D9E1EA] bg-[#F7F9FC] px-2 py-1 text-[11px] font-medium text-[#667085]">
-      {result || "Unknown"}
-    </span>
-  );
-}
-
-/* Record status badge */
-
-function RecordStatus({
-  status,
-}: {
-  status: string | null;
-}) {
-  const normalized = status?.toLowerCase();
-
-  if (normalized === "verified") {
-    return (
-      <span className="inline-flex items-center gap-1.5 border border-[#ABEFC6] bg-[#ECFDF3] px-2 py-1 text-[11px] font-medium text-[#027A48]">
-        <ShieldCheck size={12} />
-        Verified
+    <div className="flex items-center gap-2">
+      <span className="hidden h-1 w-10 overflow-hidden rounded-full bg-[#EEF2F6] xl:block">
+        <span
+          className="block h-full rounded-full bg-navy-600"
+          style={{ width: `${clamped}%` }}
+        />
       </span>
-    );
-  }
-
-  if (normalized === "created") {
-    return (
-      <span className="inline-flex items-center gap-1.5 border border-[#D9E1EA] bg-[#F7F9FC] px-2 py-1 text-[11px] font-medium text-[#475467]">
-        Created
-      </span>
-    );
-  }
-
-  return (
-    <span className="inline-flex border border-[#D9E1EA] bg-white px-2 py-1 text-[11px] font-medium text-[#667085]">
-      {status || "Unknown"}
-    </span>
+      <span className="text-xs tabular-nums text-ink-2">{value.toFixed(1)}%</span>
+    </div>
   );
 }

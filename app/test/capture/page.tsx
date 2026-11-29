@@ -6,7 +6,31 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import AppShell from "@/app/components/AppShell";
+import {
+  ArrowRight,
+  Camera,
+  CheckCircle2,
+  Circle,
+  ImageUp,
+  Loader2,
+  MapPin,
+  RotateCcw,
+  Sun,
+  Crosshair,
+  Focus,
+} from "lucide-react";
+
+import WorkflowSteps from "@/app/components/WorkflowSteps";
+import {
+  Alert,
+  Button,
+  DataField,
+  Notice,
+  PageHeader,
+  Panel,
+  buttonClass,
+  cx,
+} from "@/app/components/ui";
 
 type TestMetadata = {
   caseId: string;
@@ -488,472 +512,255 @@ export default function CapturePage() {
    */
 
   return (
-    <AppShell
-      title="Capture Test Image"
-      section="Field Operations"
-    >
-      <div className="mx-auto max-w-6xl">
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Step 2 of 4"
+        title="Capture test image"
+        description="Photograph the field-test result together with the reference colour card, then attach the device location."
+      />
 
-        {/* Header */}
-        <div className="mb-6">
+      <WorkflowSteps current={2} />
 
-          <p className="text-xs font-medium uppercase tracking-[0.1em] text-[#174A7E]">
-            STEP 02 / 04
-          </p>
+      {/* Active test */}
+      {metadata && (
+        <Panel bodyClassName="px-5 py-4">
+          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <DataField label="Case ID" value={metadata.caseId} mono />
+            <DataField label="Reagent" value={metadata.reagent} />
+            <DataField
+              label="Profile"
+              value={`${metadata.profileId} v${metadata.profileVersion}`}
+              mono
+            />
+            <DataField label="Operator" value={metadata.operatorId} mono />
+          </dl>
+        </Panel>
+      )}
 
-          <h1 className="mt-2 text-2xl font-semibold text-[#0B1F3A]">
-            Capture Test Image
-          </h1>
-
-          <p className="mt-1 text-sm text-[#667085]">
-            Capture the field-test result together
-            with the reference colour card.
-          </p>
-
-        </div>
-
-        {/* Workflow */}
-        <div className="mb-6 flex items-center gap-3 text-xs">
-
-          <span className="text-[#667085]">
-            01 Test Details
-          </span>
-
-          <span>→</span>
-
-          <span className="font-semibold text-[#174A7E]">
-            02 Capture
-          </span>
-
-          <span>→</span>
-
-          <span className="text-[#98A2B3]">
-            03 Analysis
-          </span>
-
-          <span>→</span>
-
-          <span className="text-[#98A2B3]">
-            04 Record
-          </span>
-
-        </div>
-
-        {/* Active test */}
-        {metadata && (
-          <div className="mb-6 border border-[#D9E1EA] bg-white">
-
-            <div className="border-b border-[#D9E1EA] px-5 py-4">
-
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#667085]">
-                Current Test
-              </p>
-
-            </div>
-
-            <div className="grid gap-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
-
-              <InfoItem
-                label="Case ID"
-                value={metadata.caseId}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Camera */}
+        <Panel
+          className="lg:col-span-8"
+          title="Camera capture"
+          description="Keep the reference card and test result inside the guides."
+          actions={
+            <span
+              className={cx(
+                "inline-flex h-6 items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium",
+                image
+                  ? "border-primary-line bg-primary-soft text-primary"
+                  : cameraReady
+                    ? "border-success-line bg-success-soft text-success"
+                    : "border-line bg-surface-2 text-muted"
+              )}
+            >
+              <span
+                className={cx(
+                  "h-1.5 w-1.5 rounded-full",
+                  image ? "bg-primary" : cameraReady ? "bg-[#12B76A]" : "bg-subtle"
+                )}
               />
-
-              <InfoItem
-                label="Reagent"
-                value={metadata.reagent}
+              {image ? "Image captured" : cameraReady ? "Camera live" : "Camera offline"}
+            </span>
+          }
+          bodyClassName="p-4 sm:p-5"
+        >
+          {/* Viewfinder */}
+          <div className="relative overflow-hidden rounded-md bg-navy-950 ring-1 ring-navy-800">
+            {image && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={image}
+                alt="Captured field test"
+                className="block aspect-video w-full animate-fade-in object-contain"
               />
+            )}
 
-              <InfoItem
-                label="Profile"
-                value={`${metadata.profileId} v${metadata.profileVersion}`}
-              />
+            {/* Kept mounted so the live stream survives a retake */}
+            <video
+              ref={videoRef}
+              autoPlay
+              muted
+              playsInline
+              className={cx(
+                "aspect-video w-full object-cover",
+                image ? "hidden" : "block"
+              )}
+            />
 
-              <InfoItem
-                label="Operator"
-                value={metadata.operatorId}
-              />
+            {/* Waiting for camera */}
+            {!image && !cameraReady && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center text-[#7D8CA3]">
+                <Camera size={26} strokeWidth={1.5} />
+                <p className="text-xs">
+                  {cameraError ? "Camera unavailable" : "Starting camera…"}
+                </p>
+              </div>
+            )}
 
-            </div>
+            {/* Capture guides */}
+            {!image && (
+              <div className="pointer-events-none absolute inset-0">
+                <Guide className="left-[18%] right-[18%] top-[12%] h-[30%]" label="Reference card" />
+                <Guide className="bottom-[12%] left-[18%] right-[18%] h-[32%]" label="Test result" />
+              </div>
+            )}
 
+            {image && (
+              <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded bg-navy-950/75 px-2 py-1 text-[10px] font-medium text-white backdrop-blur">
+                <CheckCircle2 size={11} className="text-[#12B76A]" />
+                Captured frame
+              </span>
+            )}
           </div>
-        )}
 
-        {/* Main */}
-        <div className="grid gap-6 lg:grid-cols-[1.5fr_0.8fr]">
+          <canvas ref={canvasRef} className="hidden" />
 
-          {/* Camera */}
-          <section className="border border-[#D9E1EA] bg-white">
+          {cameraError && (
+            <Alert tone="warning" className="mt-4">
+              {cameraError}
+            </Alert>
+          )}
 
-            <div className="border-b border-[#D9E1EA] px-5 py-4">
-
-              <div className="flex items-center justify-between">
-
-                <div>
-                  <h2 className="text-sm font-semibold text-[#0B1F3A]">
-                    Camera Capture
-                  </h2>
-
-                  <p className="mt-1 text-xs text-[#667085]">
-                    Keep the reference card and test
-                    result visible inside the frame.
-                  </p>
-                </div>
-
-                <span
-                  className={`rounded-full px-3 py-1 text-[11px] font-medium ${
-                    cameraReady
-                      ? "bg-green-50 text-green-700"
-                      : "bg-[#F2F4F7] text-[#667085]"
-                  }`}
+          {/* Controls */}
+          <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+            {!image ? (
+              <>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  onClick={captureImage}
+                  disabled={!cameraReady}
+                  className="flex-1"
                 >
-                  {cameraReady
-                    ? "Camera Ready"
-                    : "Camera Offline"}
-                </span>
+                  <Camera size={16} />
+                  Capture image
+                </Button>
 
-              </div>
-
-            </div>
-
-            <div className="p-5">
-
-              {/* Camera area */}
-              <div className="relative overflow-hidden rounded-lg bg-[#101828]">
-
-                {image ? (
-                  <img
-                    src={image}
-                    alt="Captured field test"
-                    className="block aspect-video w-full object-contain"
+                <label className={buttonClass({ size: "lg", className: "cursor-pointer" })}>
+                  <ImageUp size={16} />
+                  Upload from files
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    onChange={handleFileUpload}
                   />
-                ) : (
-                  <video
-                    ref={videoRef}
-                    autoPlay
-                    muted
-                    playsInline
-                    className="block aspect-video w-full object-cover"
+                </label>
+              </>
+            ) : (
+              <>
+                <Button size="lg" onClick={retakeImage} className="flex-1">
+                  <RotateCcw size={15} />
+                  Retake image
+                </Button>
+
+                <label className={buttonClass({ size: "lg", className: "flex-1 cursor-pointer" })}>
+                  <ImageUp size={16} />
+                  Upload different image
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    onChange={handleFileUpload}
                   />
-                )}
+                </label>
+              </>
+            )}
+          </div>
+        </Panel>
 
-                {/* Capture overlay */}
-                {!image && (
-                  <div className="pointer-events-none absolute inset-0">
+        {/* Readiness */}
+        <div className="space-y-4 lg:col-span-4">
+          <Panel
+            title="Test readiness"
+            description="Image and location are required before analysis."
+            bodyClassName="divide-y divide-line"
+          >
+            <ReadinessItem
+              ready={Boolean(image)}
+              title="Test image"
+              detail={image ? "Captured and stored for this session" : "Capture or upload an image"}
+            />
 
-                    {/* Reference card */}
-                    <div className="absolute left-[20%] right-[20%] top-[15%] h-[27%] border-2 border-dashed border-white/80">
-
-                      <div className="absolute left-2 top-2 bg-black/60 px-2 py-1 text-[9px] font-semibold tracking-wide text-white">
-                        REFERENCE CARD
-                      </div>
-
-                    </div>
-
-                    {/* Test result */}
-                    <div className="absolute bottom-[13%] left-[20%] right-[20%] h-[30%] border-2 border-dashed border-white/80">
-
-                      <div className="absolute left-2 top-2 bg-black/60 px-2 py-1 text-[9px] font-semibold tracking-wide text-white">
-                        TEST RESULT
-                      </div>
-
-                    </div>
-
-                  </div>
-                )}
-
-              </div>
-
-              <canvas
-                ref={canvasRef}
-                className="hidden"
-              />
-
-              {/* Camera error */}
-              {cameraError && (
-                <div className="mt-4 border border-red-200 bg-red-50 px-4 py-3">
-
-                  <p className="text-xs text-red-700">
-                    {cameraError}
+            <div className="p-4">
+              <div className="flex items-start gap-3">
+                <ReadinessIcon ready={Boolean(location)} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-medium text-ink">Device location</p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    GPS coordinates are attached to the digital record.
                   </p>
 
-                </div>
-              )}
-
-              {/* Controls */}
-              <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-
-                {!image ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={
-                        captureImage
-                      }
-                      disabled={
-                        !cameraReady
-                      }
-                      className="flex-1 rounded-md bg-[#174A7E] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#0B1F3A] disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      Capture Image
-                    </button>
-
-                    <label className="flex cursor-pointer items-center justify-center rounded-md border border-[#D9E1EA] bg-white px-5 py-3 text-sm font-medium text-[#172033] transition hover:bg-[#F7F9FC]">
-
-                      Upload from Files
-
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        className="hidden"
-                        onChange={
-                          handleFileUpload
-                        }
-                      />
-
-                    </label>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={
-                        retakeImage
-                      }
-                      className="flex-1 rounded-md border border-[#D9E1EA] bg-white px-5 py-3 text-sm font-medium text-[#172033] transition hover:bg-[#F7F9FC]"
-                    >
-                      Retake Image
-                    </button>
-
-                    <label className="flex flex-1 cursor-pointer items-center justify-center rounded-md border border-[#D9E1EA] bg-white px-5 py-3 text-sm font-medium text-[#172033] transition hover:bg-[#F7F9FC]">
-
-                      Upload Different Image
-
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        className="hidden"
-                        onChange={
-                          handleFileUpload
-                        }
-                      />
-
-                    </label>
-                  </>
-                )}
-
-              </div>
-
-            </div>
-
-          </section>
-
-          {/* Test readiness */}
-          <section className="border border-[#D9E1EA] bg-white">
-
-            <div className="border-b border-[#D9E1EA] px-5 py-4">
-
-              <h2 className="text-sm font-semibold text-[#0B1F3A]">
-                Test Readiness
-              </h2>
-
-              <p className="mt-1 text-xs text-[#667085]">
-                Both image and location are required
-                before analysis.
-              </p>
-
-            </div>
-
-            <div className="space-y-4 p-5">
-
-              {/* Image status */}
-              <StatusRow
-                label="Test Image"
-                ready={Boolean(image)}
-                readyText="Captured"
-                waitingText="Waiting for image"
-              />
-
-              {/* Location */}
-              <div className="border border-[#D9E1EA] p-4">
-
-                <div className="flex items-start justify-between gap-4">
-
-                  <div>
-
-                    <p className="text-xs font-medium text-[#172033]">
-                      Device Location
+                  {location && (
+                    <p className="mt-2 inline-flex items-center gap-1.5 rounded bg-surface-2 px-2 py-1 font-mono text-[11px] text-ink-2">
+                      <MapPin size={11} className="text-subtle" />
+                      {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)}
                     </p>
+                  )}
 
-                    <p className="mt-1 text-[11px] text-[#667085]">
-                      GPS coordinates will be attached
-                      to the digital test record.
-                    </p>
-
-                  </div>
-
-                  <span
-                    className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${
-                      location
-                        ? "bg-green-50 text-green-700"
-                        : "bg-amber-50 text-amber-700"
-                    }`}
+                  <Button
+                    size="sm"
+                    onClick={getLocation}
+                    disabled={loadingLocation}
+                    className="mt-3 w-full"
                   >
-                    {location
-                      ? "Ready"
-                      : "Required"}
-                  </span>
+                    {loadingLocation ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Crosshair size={13} />
+                    )}
+                    {loadingLocation
+                      ? "Getting location…"
+                      : location
+                        ? "Refresh location"
+                        : "Get device location"}
+                  </Button>
 
-                </div>
-
-                {location && (
-                  <div className="mt-3 border-t border-[#D9E1EA] pt-3">
-
-                    <p className="font-mono text-[11px] text-[#667085]">
-                      {location.latitude.toFixed(
-                        6
-                      )}
-                      ,{" "}
-                      {location.longitude.toFixed(
-                        6
-                      )}
+                  {locationError && (
+                    <p role="alert" className="mt-2 text-[11px] leading-4 text-danger">
+                      {locationError}
                     </p>
-
-                  </div>
-                )}
-
-                <button
-                  type="button"
-                  onClick={
-                    getLocation
-                  }
-                  disabled={
-                    loadingLocation
-                  }
-                  className="mt-4 w-full rounded-md border border-[#D9E1EA] bg-white px-4 py-2.5 text-xs font-medium text-[#172033] transition hover:bg-[#F7F9FC] disabled:opacity-50"
-                >
-                  {loadingLocation
-                    ? "Getting Location..."
-                    : location
-                      ? "Refresh Location"
-                      : "Get Device Location"}
-                </button>
-
-                {locationError && (
-                  <p className="mt-2 text-[11px] text-red-600">
-                    {locationError}
-                  </p>
-                )}
-
-              </div>
-
-              {/* Profile */}
-              {metadata && (
-                <div className="border border-[#D9E1EA] bg-[#F7F9FC] p-4">
-
-                  <p className="text-xs font-medium text-[#172033]">
-                    Analysis Profile
-                  </p>
-
-                  <div className="mt-3 space-y-2">
-
-                    <InfoLine
-                      label="Reagent"
-                      value={
-                        metadata.reagent
-                      }
-                    />
-
-                    <InfoLine
-                      label="Profile"
-                      value={
-                        metadata.profileId
-                      }
-                    />
-
-                    <InfoLine
-                      label="Version"
-                      value={
-                        metadata.profileVersion
-                      }
-                    />
-
-                  </div>
-
+                  )}
                 </div>
-              )}
-
-              {/* Continue */}
-              <button
-                type="button"
-                onClick={
-                  continueToAnalysis
-                }
-                disabled={
-                  !image ||
-                  !location ||
-                  !metadata
-                }
-                className="w-full rounded-md bg-[#0B1F3A] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#17365F] disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Continue to Analysis
-              </button>
-
+              </div>
             </div>
 
-          </section>
+            <ReadinessItem
+              ready={Boolean(metadata)}
+              title="Analysis profile"
+              detail={metadata ? `${metadata.profileId} v${metadata.profileVersion}` : "Loading profile"}
+            />
 
+            <div className="p-4">
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={continueToAnalysis}
+                disabled={!image || !location || !metadata}
+                className="w-full"
+              >
+                Continue to analysis
+                <ArrowRight size={15} />
+              </Button>
+            </div>
+          </Panel>
+
+          <Panel title="Capture guidance" bodyClassName="px-5 py-3">
+            <dl className="divide-y divide-line">
+              <Guidance icon={Focus} text="Reference card visible in the upper guide area." />
+              <Guidance icon={Focus} text="Test result visible in the lower guide area." />
+              <Guidance icon={Sun} text="Avoid glare, heavy shadows and motion blur." />
+            </dl>
+          </Panel>
         </div>
-
-        {/* Capture guidance */}
-        <div className="mt-6 border border-[#D9E1EA] bg-white px-5 py-4">
-
-          <p className="text-xs font-semibold text-[#172033]">
-            Capture guidance
-          </p>
-
-          <ul className="mt-2 space-y-1 text-[11px] leading-5 text-[#667085]">
-            <li>
-              • Keep the reference card visible in
-              the upper guide area.
-            </li>
-
-            <li>
-              • Keep the test result visible in the
-              lower guide area.
-            </li>
-
-            <li>
-              • Avoid glare, heavy shadows and motion
-              blur.
-            </li>
-
-            <li>
-              • The selected test profile will be
-              carried into image analysis.
-            </li>
-          </ul>
-
-        </div>
-
-        {/* Disclaimer */}
-        <div className="mt-5 border border-[#D9E1EA] bg-white px-5 py-4">
-
-          <p className="text-[11px] leading-5 text-[#667085]">
-
-            <span className="font-semibold text-[#172033]">
-              Presumptive analysis:
-            </span>{" "}
-            NarcoLens is a digital documentation and
-            analysis prototype. Image-based results
-            do not replace confirmatory laboratory
-            testing.
-
-          </p>
-
-        </div>
-
       </div>
-    </AppShell>
+
+      <Notice title="Presumptive analysis.">
+        NarcoLens is a digital documentation and analysis prototype.
+        Image-based results do not replace confirmatory laboratory testing.
+      </Notice>
+    </div>
   );
 }
 
@@ -963,86 +770,64 @@ export default function CapturePage() {
  * ------------------------------------------------------
  */
 
-function InfoItem({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+function Guide({ className, label }: { className: string; label: string }) {
   return (
-    <div>
-      <p className="text-[10px] font-medium uppercase tracking-wide text-[#98A2B3]">
+    <div className={cx("absolute rounded-sm border border-white/55", className)}>
+      {/* Corner brackets */}
+      <span className="absolute -left-px -top-px h-4 w-4 border-l-2 border-t-2 border-white" />
+      <span className="absolute -right-px -top-px h-4 w-4 border-r-2 border-t-2 border-white" />
+      <span className="absolute -bottom-px -left-px h-4 w-4 border-b-2 border-l-2 border-white" />
+      <span className="absolute -bottom-px -right-px h-4 w-4 border-b-2 border-r-2 border-white" />
+      <span className="absolute left-2 top-2 rounded-sm bg-navy-950/70 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.08em] text-white">
         {label}
-      </p>
-
-      <p className="mt-1 truncate text-xs font-medium text-[#172033]">
-        {value}
-      </p>
+      </span>
     </div>
   );
 }
 
-function InfoLine({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-
-      <span className="text-[11px] text-[#667085]">
-        {label}
-      </span>
-
-      <span className="text-right text-[11px] font-medium text-[#172033]">
-        {value}
-      </span>
-
-    </div>
+function ReadinessIcon({ ready }: { ready: boolean }) {
+  return ready ? (
+    <CheckCircle2 size={18} className="mt-px shrink-0 animate-pop-in text-success" />
+  ) : (
+    <Circle size={18} className="mt-px shrink-0 text-line-strong" />
   );
 }
 
-function StatusRow({
-  label,
+function ReadinessItem({
   ready,
-  readyText,
-  waitingText,
+  title,
+  detail,
 }: {
-  label: string;
   ready: boolean;
-  readyText: string;
-  waitingText: string;
+  title: string;
+  detail: string;
 }) {
   return (
-    <div className="flex items-center justify-between border border-[#D9E1EA] p-4">
-
-      <div>
-        <p className="text-xs font-medium text-[#172033]">
-          {label}
-        </p>
-
-        <p className="mt-1 text-[11px] text-[#667085]">
-          {ready
-            ? readyText
-            : waitingText}
-        </p>
+    <div className="flex items-start gap-3 p-4">
+      <ReadinessIcon ready={ready} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[13px] font-medium text-ink">{title}</p>
+          <span
+            className={cx(
+              "text-[11px] font-medium",
+              ready ? "text-success" : "text-warning"
+            )}
+          >
+            {ready ? "Ready" : "Required"}
+          </span>
+        </div>
+        <p className="mt-0.5 truncate text-xs text-muted">{detail}</p>
       </div>
+    </div>
+  );
+}
 
-      <span
-        className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${
-          ready
-            ? "bg-green-50 text-green-700"
-            : "bg-amber-50 text-amber-700"
-        }`}
-      >
-        {ready
-          ? "Ready"
-          : "Required"}
-      </span>
-
+function Guidance({ icon: Icon, text }: { icon: typeof Sun; text: string }) {
+  return (
+    <div className="flex items-start gap-2.5 py-2">
+      <Icon size={14} className="mt-0.5 shrink-0 text-subtle" />
+      <dd className="text-xs leading-5 text-ink-2">{text}</dd>
     </div>
   );
 }

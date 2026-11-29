@@ -4,12 +4,26 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  CheckCircle2,
-  ClipboardList,
+  Camera,
+  Check,
+  Clock3,
+  FlaskConical,
+  Lock,
   MapPin,
-  ShieldCheck,
+  UserRound,
 } from "lucide-react";
-import AppShell from "@/app/components/AppShell";
+
+import WorkflowSteps from "@/app/components/WorkflowSteps";
+import {
+  Alert,
+  Button,
+  DataRow,
+  Notice,
+  PageHeader,
+  Panel,
+  cx,
+} from "@/app/components/ui";
+import { OPERATOR } from "@/lib/config";
 
 type TestMetadata = {
   caseId: string;
@@ -53,13 +67,15 @@ export default function NewTest() {
 
   const [caseId, setCaseId] = useState("");
 
-  const [reagent, setReagent] =
-    useState("");
+  const [reagent, setReagent] = useState("");
 
-  const [error, setError] =
-    useState("");
+  const [error, setError] = useState("");
 
-  const operatorId = "OP-1042";
+  const operatorId = OPERATOR.id;
+
+  const selectedProfile = REAGENT_PROFILES.find(
+    (profile) => profile.value === reagent
+  );
 
   const handleContinue = () => {
     setError("");
@@ -68,32 +84,20 @@ export default function NewTest() {
      * Validate required fields
      */
     if (!reagent) {
-      setError(
-        "Please select a test reagent before continuing."
-      );
+      setError("Please select a test reagent before continuing.");
       return;
     }
 
     if (!caseId.trim()) {
-      setError(
-        "Please enter a Case / Reference ID."
-      );
+      setError("Please enter a Case / Reference ID.");
       return;
     }
 
     /*
      * Find the selected validated profile.
      */
-    const selectedProfile =
-      REAGENT_PROFILES.find(
-        (profile) =>
-          profile.value === reagent
-      );
-
     if (!selectedProfile) {
-      setError(
-        "Unable to load the selected test profile."
-      );
+      setError("Unable to load the selected test profile.");
       return;
     }
 
@@ -102,25 +106,19 @@ export default function NewTest() {
      * travel through the entire test workflow.
      */
     const metadata: TestMetadata = {
-      caseId:
-        caseId.trim(),
+      caseId: caseId.trim(),
 
-      testKit:
-        "Colorimetric Field Test",
+      testKit: "Colorimetric Field Test",
 
-      reagent:
-        selectedProfile.label,
+      reagent: selectedProfile.label,
 
-      profileId:
-        selectedProfile.profileId,
+      profileId: selectedProfile.profileId,
 
-      profileVersion:
-        selectedProfile.version,
+      profileVersion: selectedProfile.version,
 
       operatorId,
 
-      startedAt:
-        new Date().toISOString(),
+      startedAt: new Date().toISOString(),
     };
 
     /*
@@ -138,17 +136,11 @@ export default function NewTest() {
      * Clear any previous analysis from
      * an older test.
      */
-    sessionStorage.removeItem(
-      "narcolens_analysis"
-    );
+    sessionStorage.removeItem("narcolens_analysis");
 
-    sessionStorage.removeItem(
-      "narcolens_captured_image"
-    );
+    sessionStorage.removeItem("narcolens_captured_image");
 
-    sessionStorage.removeItem(
-      "narcolens_test_location"
-    );
+    sessionStorage.removeItem("narcolens_test_location");
 
     /*
      * Continue to image capture.
@@ -157,404 +149,227 @@ export default function NewTest() {
   };
 
   return (
-    <AppShell
-      title="New Field Test"
-      section="Field Operations"
-    >
-      <div className="mx-auto max-w-5xl">
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Field test workflow"
+        title="Start a new field test"
+        description="Select the test method and record the case reference before capturing the field-test image."
+      />
 
-        {/* Back */}
-        <button
-          type="button"
-          onClick={() => router.push("/")}
-          className="mb-6 text-xs font-medium text-[#667085] hover:text-[#174A7E]"
-        >
-          ← Back to Dashboard
-        </button>
+      <WorkflowSteps current={1} />
 
-        {/* Title */}
-        <div className="mb-8">
-          <p className="mb-1 text-xs font-medium uppercase tracking-[0.1em] text-[#174A7E]">
-            Test Workflow
-          </p>
+      {error && <Alert tone="danger" title={error} />}
 
-          <h1 className="text-2xl font-semibold tracking-tight text-[#0B1F3A]">
-            Start a new field test
-          </h1>
-
-          <p className="mt-1 max-w-2xl text-sm text-[#667085]">
-            Select the test method and record the
-            case information before capturing the
-            field-test image.
-          </p>
-        </div>
-
-        {/* Progress */}
-        <div className="mb-8 border border-[#D9E1EA] bg-white px-5 py-4">
-
-          <div className="flex items-center">
-
-            <Step
-              number="01"
-              label="Test Details"
-              active
-            />
-
-            <div className="h-px flex-1 bg-[#D9E1EA]" />
-
-            <Step
-              number="02"
-              label="Capture"
-            />
-
-            <div className="h-px flex-1 bg-[#D9E1EA]" />
-
-            <Step
-              number="03"
-              label="Analysis"
-            />
-
-            <div className="h-px flex-1 bg-[#D9E1EA]" />
-
-            <Step
-              number="04"
-              label="Record"
-            />
-
-          </div>
-
-        </div>
-
-        {/* Error */}
-        {error && (
-          <div className="mb-5 border border-red-200 bg-red-50 px-5 py-4">
-
-            <p className="text-sm font-medium text-red-700">
-              {error}
-            </p>
-
-          </div>
-        )}
-
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Form */}
-        <div className="border border-[#D9E1EA] bg-white">
-
-          {/* Header */}
-          <div className="border-b border-[#D9E1EA] px-6 py-5">
-
-            <h2 className="text-sm font-semibold text-[#0B1F3A]">
-              Test Information
-            </h2>
-
-            <p className="mt-1 text-xs text-[#667085]">
-              These details will be associated with
-              the image analysis and digital record.
-            </p>
-
-          </div>
-
-          <div className="space-y-6 p-6">
-
+        <Panel
+          className="lg:col-span-8"
+          title="Test information"
+          description="These details are bound to the image analysis and the signed digital record."
+        >
+          <form
+            className="divide-y divide-line"
+            onSubmit={(event) => {
+              event.preventDefault();
+              handleContinue();
+            }}
+          >
             {/* Reagent */}
-            <div>
-
-              <label
-                htmlFor="reagent"
-                className="mb-2 block text-xs font-medium text-[#344054]"
-              >
-                Test Reagent / Method
-              </label>
-
-              <select
-                id="reagent"
-                value={reagent}
-                onChange={(event) =>
-                  setReagent(
-                    event.target.value
-                  )
-                }
-                className="h-11 w-full rounded-md border border-[#D9E1EA] bg-white px-3 text-sm text-[#172033] outline-none focus:border-[#174A7E] focus:ring-1 focus:ring-[#174A7E]"
-              >
-                <option value="">
-                  Select test reagent
-                </option>
-
-                {REAGENT_PROFILES.map(
-                  (profile) => (
-                    <option
-                      key={profile.value}
-                      value={profile.value}
-                    >
-                      {profile.label}
-                    </option>
-                  )
-                )}
-              </select>
-
-              <p className="mt-1.5 text-[11px] text-[#98A2B3]">
-                The selected method determines
-                which versioned analysis profile is
-                used by NarcoLens.
+            <fieldset className="p-5">
+              <legend className="float-left mb-1 w-full text-[13px] font-medium text-ink">
+                Test reagent / method
+              </legend>
+              <p className="clear-both mb-3 text-xs text-muted">
+                The selected method determines which versioned analysis profile
+                NarcoLens applies.
               </p>
 
-            </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {REAGENT_PROFILES.map((profile) => {
+                  const checked = reagent === profile.value;
 
-            {/* Profile information */}
-            {reagent && (
-              <div className="border border-[#D9E1EA] bg-[#F7F9FC] p-4">
+                  return (
+                    <label
+                      key={profile.value}
+                      className={cx(
+                        "relative flex cursor-pointer items-start gap-3 rounded-md border p-3.5 outline-offset-2 transition-[border-color,background-color,box-shadow] duration-150 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-primary",
+                        checked
+                          ? "border-primary bg-primary-soft/60 shadow-[0_0_0_1px_var(--color-primary)]"
+                          : "border-line hover:border-line-strong hover:bg-surface-2"
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="reagent"
+                        value={profile.value}
+                        checked={checked}
+                        onChange={(event) => setReagent(event.target.value)}
+                        className="sr-only"
+                      />
 
-                <div className="flex items-start gap-3">
+                      <span
+                        className={cx(
+                          "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors",
+                          checked ? "bg-primary text-white" : "bg-surface-2 text-muted"
+                        )}
+                      >
+                        <FlaskConical size={15} />
+                      </span>
 
-                  <ShieldCheck
-                    size={17}
-                    className="mt-0.5 shrink-0 text-[#174A7E]"
-                  />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-medium text-ink">
+                          {profile.label}
+                        </span>
+                        <span className="mt-0.5 block font-mono text-[11px] text-muted">
+                          {profile.profileId} · v{profile.version}
+                        </span>
+                      </span>
 
-                  <div>
-
-                    <p className="text-xs font-semibold text-[#172033]">
-                      Analysis profile selected
-                    </p>
-
-                    {(() => {
-                      const profile =
-                        REAGENT_PROFILES.find(
-                          (item) =>
-                            item.value ===
-                            reagent
-                        );
-
-                      if (!profile) {
-                        return null;
-                      }
-
-                      return (
-                        <div className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-[11px] text-[#667085]">
-
-                          <span>
-                            Profile:{" "}
-                            <strong className="text-[#172033]">
-                              {
-                                profile.profileId
-                              }
-                            </strong>
-                          </span>
-
-                          <span>
-                            Version:{" "}
-                            <strong className="text-[#172033]">
-                              {
-                                profile.version
-                              }
-                            </strong>
-                          </span>
-
-                        </div>
-                      );
-                    })()}
-
-                  </div>
-
-                </div>
-
+                      <span
+                        className={cx(
+                          "flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors",
+                          checked ? "border-primary bg-primary text-white" : "border-line-strong bg-white"
+                        )}
+                      >
+                        {checked && <Check size={10} strokeWidth={3} />}
+                      </span>
+                    </label>
+                  );
+                })}
               </div>
-            )}
+            </fieldset>
 
             {/* Case ID */}
-            <div>
-
-              <label
-                htmlFor="caseId"
-                className="mb-2 block text-xs font-medium text-[#344054]"
-              >
-                Case / Reference ID
+            <div className="p-5">
+              <label htmlFor="caseId" className="block text-[13px] font-medium text-ink">
+                Case / reference ID
               </label>
+              <p className="mb-3 mt-1 text-xs text-muted">
+                This identifier will be linked to the final digital test record.
+              </p>
 
               <input
                 id="caseId"
                 type="text"
                 value={caseId}
-                onChange={(event) =>
-                  setCaseId(
-                    event.target.value
+                onChange={(event) => setCaseId(event.target.value)}
+                placeholder="e.g. CASE-2026-00421"
+                autoComplete="off"
+                className="h-10 w-full rounded-md border border-line bg-white px-3 font-mono text-[13px] text-ink outline-none transition placeholder:font-sans placeholder:text-subtle focus:border-primary focus:ring-3 focus:ring-primary/10"
+              />
+            </div>
+
+            {/* Automatic fields */}
+            <div className="grid gap-4 p-5 sm:grid-cols-3">
+              <AutoField icon={UserRound} label="Operator ID" value={operatorId} mono />
+              <AutoField icon={Clock3} label="Test timestamp" value="Captured automatically" />
+              <AutoField icon={MapPin} label="Test location" value="Device GPS at capture" />
+            </div>
+
+            {/* Footer */}
+            <div className="flex flex-col gap-4 bg-surface-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="max-w-md text-[11px] leading-5 text-muted">
+                Reagent, profile version, case ID, operator and timestamp are
+                carried into the analysis and digital record.
+              </p>
+
+              <Button type="submit" variant="primary" size="lg">
+                Continue to capture
+                <ArrowRight size={15} />
+              </Button>
+            </div>
+          </form>
+        </Panel>
+
+        {/* Summary */}
+        <div className="space-y-4 lg:col-span-4">
+          <Panel title="Record preview" description="Metadata that will be signed" bodyClassName="px-5 py-2">
+            <dl className="divide-y divide-line">
+              <DataRow
+                label="Reagent"
+                value={selectedProfile?.label ?? <span className="text-subtle">Not selected</span>}
+              />
+              <DataRow
+                label="Profile"
+                mono
+                value={
+                  selectedProfile ? (
+                    `${selectedProfile.profileId} v${selectedProfile.version}`
+                  ) : (
+                    <span className="font-sans text-subtle">—</span>
                   )
                 }
-                placeholder="e.g. CASE-2026-00421"
-                className="h-11 w-full rounded-md border border-[#D9E1EA] px-3 text-sm outline-none placeholder:text-[#98A2B3] focus:border-[#174A7E] focus:ring-1 focus:ring-[#174A7E]"
               />
+              <DataRow
+                label="Case ID"
+                mono
+                value={caseId.trim() || <span className="font-sans text-subtle">Not entered</span>}
+              />
+              <DataRow label="Test kit" value="Colorimetric Field Test" />
+              <DataRow label="Operator" mono value={operatorId} />
+            </dl>
+          </Panel>
 
-              <p className="mt-1.5 text-[11px] text-[#98A2B3]">
-                This identifier will be linked to
-                the final digital test record.
-              </p>
-
-            </div>
-
-            {/* Operator + timestamp */}
-            <div className="grid gap-5 sm:grid-cols-2">
-
-              <div>
-
-                <label className="mb-2 block text-xs font-medium text-[#344054]">
-                  Operator ID
-                </label>
-
-                <input
-                  type="text"
-                  value={operatorId}
-                  readOnly
-                  className="h-11 w-full rounded-md border border-[#D9E1EA] bg-[#F8FAFC] px-3 text-sm text-[#667085]"
-                />
-
-              </div>
-
-              <div>
-
-                <label className="mb-2 block text-xs font-medium text-[#344054]">
-                  Test Timestamp
-                </label>
-
-                <input
-                  type="text"
-                  value="Captured automatically"
-                  readOnly
-                  className="h-11 w-full rounded-md border border-[#D9E1EA] bg-[#F8FAFC] px-3 text-sm text-[#667085]"
-                />
-
-              </div>
-
-            </div>
-
-            {/* Location */}
-            <div>
-
-              <label className="mb-2 block text-xs font-medium text-[#344054]">
-                Test Location
-              </label>
-
-              <div className="flex gap-3">
-
-                <div className="relative flex-1">
-
-                  <MapPin
-                    size={16}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-[#98A2B3]"
-                  />
-
-                  <div className="flex h-11 w-full items-center rounded-md border border-[#D9E1EA] bg-[#F8FAFC] pl-9 pr-3 text-sm text-[#667085]">
-                    GPS will be captured during
-                    image capture
-                  </div>
-
-                </div>
-
-                <div className="flex h-11 items-center rounded-md border border-[#D9E1EA] bg-[#F7F9FC] px-4 text-xs font-medium text-[#667085]">
-                  Device GPS
-                </div>
-
-              </div>
-
-              <p className="mt-1.5 text-[11px] text-[#98A2B3]">
-                NarcoLens will request device
-                location permission during the
-                capture step.
-              </p>
-
-            </div>
-
-          </div>
-
-          {/* Footer */}
-          <div className="flex flex-col gap-4 border-t border-[#D9E1EA] bg-[#FAFBFC] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-
-            <p className="max-w-xl text-[11px] leading-5 text-[#667085]">
-              The selected reagent, profile version,
-              case ID, operator and timestamp will be
-              carried into the subsequent analysis and
-              digital record.
-            </p>
-
-            <button
-              type="button"
-              onClick={handleContinue}
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-md bg-[#0B1F3A] px-5 text-sm font-medium text-white transition hover:bg-[#17365F]"
-            >
-              Continue to Capture
-              <ArrowRight size={16} />
-            </button>
-
-          </div>
-
+          <Panel bodyClassName="p-5">
+            <ol className="space-y-4">
+              <NextStep icon={Camera} title="Capture" text="Photograph the reagent result beside the reference colour card and record GPS." />
+              <NextStep icon={FlaskConical} title="Analysis" text="The image is processed against the selected colour profile." />
+              <NextStep icon={Lock} title="Record" text="Image hash and record payload are signed (Ed25519) and stored." />
+            </ol>
+          </Panel>
         </div>
-
-        {/* Security notice */}
-        <div className="mt-5 border border-[#D9E1EA] bg-white px-5 py-4">
-
-          <div className="flex gap-3">
-
-            <ShieldCheck
-              size={17}
-              className="mt-0.5 shrink-0 text-[#174A7E]"
-            />
-
-            <div>
-
-              <p className="text-xs font-semibold text-[#172033]">
-                Secure digital record
-              </p>
-
-              <p className="mt-1 text-[11px] leading-5 text-[#667085]">
-                NarcoLens associates the captured
-                image with the selected test profile,
-                operator, timestamp, location and
-                cryptographic record information.
-                Results remain presumptive and do not
-                replace confirmatory laboratory testing.
-              </p>
-
-            </div>
-
-          </div>
-
-        </div>
-
       </div>
-    </AppShell>
+
+      <Notice title="Secure digital record.">
+        NarcoLens associates the captured image with the selected test profile,
+        operator, timestamp, location and cryptographic record information.
+        Results remain presumptive and do not replace confirmatory laboratory
+        testing.
+      </Notice>
+    </div>
   );
 }
 
-function Step({
-  number,
+function AutoField({
+  icon: Icon,
   label,
-  active = false,
+  value,
+  mono = false,
 }: {
-  number: string;
+  icon: typeof Clock3;
   label: string;
-  active?: boolean;
+  value: string;
+  mono?: boolean;
 }) {
   return (
-    <div className="flex items-center gap-2 px-2">
-
-      <div
-        className={`flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-semibold ${
-          active
-            ? "bg-[#0B1F3A] text-white"
-            : "border border-[#D9E1EA] bg-white text-[#98A2B3]"
-        }`}
-      >
-        {number}
+    <div className="min-w-0">
+      <p className="text-[11px] font-medium text-muted">{label}</p>
+      <div className="mt-1.5 flex h-9 items-center gap-2 rounded-md border border-dashed border-line-strong bg-surface-2 px-3 text-xs text-ink-2">
+        <Icon size={13} className="shrink-0 text-subtle" />
+        <span className={cx("truncate", mono && "font-mono")}>{value}</span>
       </div>
-
-      <span
-        className={`hidden text-xs sm:block ${
-          active
-            ? "font-medium text-[#0B1F3A]"
-            : "text-[#98A2B3]"
-        }`}
-      >
-        {label}
-      </span>
-
     </div>
+  );
+}
+
+function NextStep({
+  icon: Icon,
+  title,
+  text,
+}: {
+  icon: typeof Camera;
+  title: string;
+  text: string;
+}) {
+  return (
+    <li className="flex gap-3">
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-line text-muted">
+        <Icon size={14} />
+      </span>
+      <span>
+        <span className="block text-xs font-medium text-ink">{title}</span>
+        <span className="mt-0.5 block text-[11px] leading-[17px] text-muted">{text}</span>
+      </span>
+    </li>
   );
 }

@@ -2,6 +2,30 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ImageOff,
+  Loader2,
+  Play,
+  RotateCcw,
+  ScanSearch,
+} from "lucide-react";
+
+import WorkflowSteps from "@/app/components/WorkflowSteps";
+import {
+  Alert,
+  Button,
+  DataField,
+  Notice,
+  PageHeader,
+  Panel,
+  Skeleton,
+  buttonClass,
+  cx,
+} from "@/app/components/ui";
+import { API_URL } from "@/lib/config";
+import { resultKind } from "@/lib/records";
 
 type TestMetadata = {
   caseId: string;
@@ -189,13 +213,9 @@ export default function AnalysisPage() {
         metadata.reagent
       );
 
-      const apiUrl =
-        process.env.NEXT_PUBLIC_API_URL ||
-        "http://127.0.0.1:8000";
-
       const apiResponse =
         await fetch(
-          `${apiUrl}/analyze`,
+          `${API_URL}/analyze`,
           {
             method: "POST",
             body: formData,
@@ -251,554 +271,301 @@ export default function AnalysisPage() {
     }
   }
 
+  const result = analysis?.analysis;
+  const kind = resultKind(result?.result);
+
   return (
-    <main className="min-h-screen bg-[#F7F9FC] p-8">
-      <div className="mx-auto max-w-6xl">
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Step 3 of 4"
+        title="Image analysis"
+        description="Analyse the captured field-test image against the selected colour profile."
+        actions={
+          <Link href="/test/capture" className={buttonClass()}>
+            <ArrowLeft size={14} />
+            Back to capture
+          </Link>
+        }
+      />
 
-        {/* Header */}
-        <div>
-          <p className="text-sm font-medium text-[#174A7E]">
-            STEP 03 / 04
-          </p>
+      <WorkflowSteps current={3} />
 
-          <h1 className="mt-2 text-3xl font-semibold text-[#0B1F3A]">
-            Image Analysis
-          </h1>
+      {/* Current test */}
+      {metadata && (
+        <Panel bodyClassName="px-5 py-4">
+          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <DataField label="Case ID" value={metadata.caseId} mono />
+            <DataField label="Reagent" value={metadata.reagent} />
+            <DataField label="Profile" value={metadata.profileId} mono />
+            <DataField label="Version" value={metadata.profileVersion} mono />
+          </dl>
+        </Panel>
+      )}
 
-          <p className="mt-2 text-[#667085]">
-            Analyze the captured field-test image
-            using the selected test profile.
-          </p>
-        </div>
+      {error && <Alert tone="danger" title="Analysis unavailable">{error}</Alert>}
 
-        {/* Workflow */}
-        <div className="mt-8 flex items-center gap-3 text-sm">
-
-          <div className="text-[#667085]">
-            01 Test Details
-          </div>
-
-          <span>→</span>
-
-          <div className="text-[#667085]">
-            02 Capture
-          </div>
-
-          <span>→</span>
-
-          <div className="font-semibold text-[#174A7E]">
-            03 Analysis
-          </div>
-
-          <span>→</span>
-
-          <div className="text-[#98A2B3]">
-            04 Record
-          </div>
-
-        </div>
-
-        {/* Current Test */}
-        {metadata && (
-          <div className="mt-6 border border-[#D9E1EA] bg-white">
-
-            <div className="border-b border-[#D9E1EA] px-5 py-4">
-
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#667085]">
-                Current Test
-              </p>
-
-            </div>
-
-            <div className="grid gap-4 px-5 py-4 sm:grid-cols-2 lg:grid-cols-4">
-
-              <InfoItem
-                label="Case ID"
-                value={metadata.caseId}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Image */}
+        <Panel
+          className="lg:col-span-7"
+          title="Captured image"
+          description="Image submitted to the analysis engine."
+          actions={
+            <span className="rounded-md border border-line bg-surface-2 px-2 py-1 font-mono text-[11px] text-ink-2">
+              {metadata?.profileId || "PROFILE"}
+            </span>
+          }
+          bodyClassName="p-4 sm:p-5"
+        >
+          <div className="relative flex min-h-[280px] items-center justify-center overflow-hidden rounded-md bg-navy-950 ring-1 ring-navy-800 sm:min-h-[380px]">
+            {image ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={image}
+                alt="Captured field test"
+                className="max-h-[520px] w-full object-contain"
               />
-
-              <InfoItem
-                label="Reagent"
-                value={metadata.reagent}
-              />
-
-              <InfoItem
-                label="Profile"
-                value={metadata.profileId}
-              />
-
-              <InfoItem
-                label="Version"
-                value={metadata.profileVersion}
-              />
-
-            </div>
-
-          </div>
-        )}
-
-        {/* Error */}
-        {error && (
-          <div className="mt-6 border border-red-200 bg-red-50 px-5 py-4">
-
-            <p className="text-sm font-medium text-red-700">
-              {error}
-            </p>
-
-          </div>
-        )}
-
-        {/* Main */}
-        <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-
-          {/* Image */}
-          <section className="border border-[#D9E1EA] bg-white p-6">
-
-            <div className="flex items-center justify-between">
-
-              <div>
-                <h2 className="font-semibold text-[#0B1F3A]">
-                  Captured Image
-                </h2>
-
-                <p className="mt-1 text-sm text-[#667085]">
-                  Image submitted to the analysis engine.
-                </p>
+            ) : (
+              <div className="flex flex-col items-center gap-2 text-[#7D8CA3]">
+                <ImageOff size={24} strokeWidth={1.5} />
+                <p className="text-xs">No captured image available.</p>
               </div>
-
-              <span className="rounded-md bg-[#EAF2F8] px-3 py-1 text-xs font-medium text-[#174A7E]">
-                {metadata?.profileId ||
-                  "PROFILE"}
-              </span>
-
-            </div>
-
-            <div className="mt-6 flex min-h-[420px] items-center justify-center overflow-hidden rounded-lg border border-[#D9E1EA] bg-[#F7F9FC]">
-
-              {image ? (
-                <img
-                  src={image}
-                  alt="Captured field test"
-                  className="max-h-[560px] w-full object-contain"
-                />
-              ) : (
-                <p className="text-sm text-[#667085]">
-                  No captured image available.
-                </p>
-              )}
-
-            </div>
-
-            {image && (
-              <button
-                type="button"
-                onClick={runAnalysis}
-                disabled={
-                  analyzing ||
-                  !metadata
-                }
-                className="mt-5 w-full rounded-lg bg-[#174A7E] px-5 py-3 text-sm font-medium text-white transition hover:bg-[#0B1F3A] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {analyzing
-                  ? "Analyzing..."
-                  : analysis
-                    ? "Run Analysis Again"
-                    : "Run Analysis"}
-              </button>
             )}
 
-          </section>
-
-          {/* Results */}
-          <section className="border border-[#D9E1EA] bg-white p-6">
-
-            <h2 className="font-semibold text-[#0B1F3A]">
-              Analysis Results
-            </h2>
-
-            <p className="mt-1 text-sm text-[#667085]">
-              Results returned by the NarcoLens
-              analysis engine.
-            </p>
-
-            {/* Waiting */}
-            {!analysis &&
-              !analyzing && (
-                <div className="mt-8 border border-[#D9E1EA] bg-[#F7F9FC] p-5">
-
-                  <p className="text-sm text-[#667085]">
-                    The image is ready for analysis.
-                  </p>
-
-                  <p className="mt-2 text-xs text-[#98A2B3]">
-                    The selected{" "}
-                    <strong>
-                      {metadata?.reagent ||
-                        "test profile"}
-                    </strong>{" "}
-                    will be sent to the analysis
-                    engine.
-                  </p>
-
-                </div>
-              )}
-
-            {/* Loading */}
+            {/* Scanning line while processing */}
             {analyzing && (
-              <div className="mt-8 border border-[#D9E1EA] bg-[#F7F9FC] p-5">
-
-                <p className="font-medium text-[#174A7E]">
-                  Running profile-aware analysis...
-                </p>
-
-                <p className="mt-2 text-sm text-[#667085]">
-                  Processing the image against the
-                  selected test profile.
-                </p>
-
-              </div>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 animate-[scan_1.6s_ease-in-out_infinite] bg-gradient-to-b from-transparent via-primary/25 to-transparent"
+                style={{ height: "30%" }}
+              />
             )}
+          </div>
 
-            {/* Results */}
-            {analysis && (
-              <div className="mt-6 space-y-4">
+          {image ? (
+            <Button
+              variant="primary"
+              size="lg"
+              onClick={runAnalysis}
+              disabled={analyzing || !metadata}
+              className="mt-4 w-full"
+            >
+              {analyzing ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : analysis ? (
+                <RotateCcw size={15} />
+              ) : (
+                <Play size={15} />
+              )}
+              {analyzing
+                ? "Analysing…"
+                : analysis
+                  ? "Run analysis again"
+                  : "Run analysis"}
+            </Button>
+          ) : (
+            <Link
+              href="/test/capture"
+              className={buttonClass({ size: "lg", className: "mt-4 w-full" })}
+            >
+              Return to capture
+            </Link>
+          )}
+        </Panel>
 
-                {/* Result */}
-                <div className="border border-[#D9E1EA] p-5">
+        {/* Results */}
+        <Panel
+          className="lg:col-span-5"
+          title="Analysis results"
+          description="Returned by the NarcoLens analysis engine."
+          bodyClassName="p-5"
+        >
+          {!analysis && !analyzing && (
+            <div className="rounded-md border border-dashed border-line-strong bg-surface-2 px-5 py-8 text-center">
+              <ScanSearch size={22} className="mx-auto text-subtle" />
+              <p className="mt-3 text-[13px] font-medium text-ink">
+                Ready for analysis
+              </p>
+              <p className="mx-auto mt-1 max-w-xs text-xs leading-5 text-muted">
+                The image and the{" "}
+                <span className="font-medium text-ink-2">
+                  {metadata?.reagent || "selected test profile"}
+                </span>{" "}
+                profile will be sent to the analysis engine.
+              </p>
+            </div>
+          )}
 
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[#667085]">
-                    Preliminary Result
+          {analyzing && (
+            <div className="space-y-4" aria-live="polite">
+              <div className="flex items-center gap-3 rounded-md border border-primary-line bg-primary-soft px-4 py-3">
+                <Loader2 size={16} className="animate-spin text-primary" />
+                <div>
+                  <p className="text-[13px] font-medium text-[#1E3A8A]">
+                    Running profile-aware analysis
                   </p>
-
-                  <p className="mt-2 text-2xl font-semibold text-[#174A7E]">
-                    {
-                      analysis.analysis
-                        .result
-                    }
+                  <p className="text-xs text-ink-2">
+                    Processing the image against the selected profile.
                   </p>
-
-                  <div className="mt-4 flex items-center justify-between">
-
-                    <span className="text-sm text-[#667085]">
-                      Confidence
-                    </span>
-
-                    <span className="font-semibold text-[#172033]">
-                      {analysis.analysis.confidence.toFixed(
-                        2
-                      )}
-                      %
-                    </span>
-
-                  </div>
-
                 </div>
+              </div>
+              <Skeleton className="h-24 w-full" />
+              <div className="grid grid-cols-3 gap-3">
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+              </div>
+              <Skeleton className="h-20 w-full" />
+            </div>
+          )}
 
-                {/* Quality */}
-                <div className="border border-[#D9E1EA] p-4">
-
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[#667085]">
-                    Image Quality
-                  </p>
-
-                  <div className="mt-3 grid grid-cols-3 gap-3">
-
-                    <Metric
-                      label="Quality"
-                      value={
-                        analysis.analysis
-                          .quality
-                      }
-                    />
-
-                    <Metric
-                      label="Brightness"
-                      value={String(
-                        analysis.analysis
-                          .brightness
-                      )}
-                    />
-
-                    <Metric
-                      label="Contrast"
-                      value={String(
-                        analysis.analysis
-                          .contrast
-                      )}
-                    />
-
-                  </div>
-
-                  <div className="mt-3">
-
-                    <Metric
-                      label="Sharpness"
-                      value={String(
-                        analysis.analysis
-                          .sharpness
-                      )}
-                    />
-
-                  </div>
-
-                </div>
-
-                {/* RGB */}
-                <div className="border border-[#D9E1EA] p-4">
-
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[#667085]">
-                    RGB
-                  </p>
-
-                  <div className="mt-3 grid grid-cols-3 gap-3">
-
-                    <Metric
-                      label="R"
-                      value={String(
-                        analysis.analysis
-                          .rgb.r
-                      )}
-                    />
-
-                    <Metric
-                      label="G"
-                      value={String(
-                        analysis.analysis
-                          .rgb.g
-                      )}
-                    />
-
-                    <Metric
-                      label="B"
-                      value={String(
-                        analysis.analysis
-                          .rgb.b
-                      )}
-                    />
-
-                  </div>
-
-                </div>
-
-                {/* HSV */}
-                <div className="border border-[#D9E1EA] p-4">
-
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[#667085]">
-                    HSV
-                  </p>
-
-                  <div className="mt-3 grid grid-cols-3 gap-3">
-
-                    <Metric
-                      label="Hue"
-                      value={`${analysis.analysis.hsv.h}°`}
-                    />
-
-                    <Metric
-                      label="Saturation"
-                      value={String(
-                        analysis.analysis
-                          .hsv.s
-                      )}
-                    />
-
-                    <Metric
-                      label="Value"
-                      value={String(
-                        analysis.analysis
-                          .hsv.v
-                      )}
-                    />
-
-                  </div>
-
-                </div>
-
-                {/* CIELAB */}
-                <div className="border border-[#D9E1EA] p-4">
-
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[#667085]">
-                    CIELAB
-                  </p>
-
-                  <div className="mt-3 grid grid-cols-3 gap-3">
-
-                    <Metric
-                      label="L*"
-                      value={String(
-                        analysis.analysis
-                          .lab.l
-                      )}
-                    />
-
-                    <Metric
-                      label="a*"
-                      value={String(
-                        analysis.analysis
-                          .lab.a
-                      )}
-                    />
-
-                    <Metric
-                      label="b*"
-                      value={String(
-                        analysis.analysis
-                          .lab.b
-                      )}
-                    />
-
-                  </div>
-
-                </div>
-
-                {/* Calibration */}
-                <div className="border border-[#D9E1EA] p-4">
-
-                  <div className="flex items-center justify-between">
-
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-[#667085]">
-                        Reference Calibration
-                      </p>
-
-                      <p className="mt-1 text-xs text-[#667085]">
-                        Calibration state returned by
-                        the analysis engine.
-                      </p>
-                    </div>
-
-                    <span
-                      className={`rounded-full px-3 py-1 text-xs font-medium ${
-                        analysis.analysis
-                          .calibration
-                          ?.enabled
-                          ? "bg-green-50 text-green-700"
-                          : "bg-amber-50 text-amber-700"
-                      }`}
-                    >
-                      {analysis.analysis
-                        .calibration
-                        ?.enabled
-                        ? "Active"
-                        : "Unavailable"}
-                    </span>
-
-                  </div>
-
-                  {analysis.analysis
-                    .reference_lab && (
-                    <div className="mt-4 grid grid-cols-3 gap-3">
-
-                      <Metric
-                        label="Reference L*"
-                        value={String(
-                          analysis.analysis
-                            .reference_lab
-                            .l
-                        )}
-                      />
-
-                      <Metric
-                        label="Reference a*"
-                        value={String(
-                          analysis.analysis
-                            .reference_lab
-                            .a
-                        )}
-                      />
-
-                      <Metric
-                        label="Reference b*"
-                        value={String(
-                          analysis.analysis
-                            .reference_lab
-                            .b
-                        )}
-                      />
-
-                    </div>
-                  )}
-
-                </div>
-
-                {/* Delta E */}
-                <div className="border border-[#D9E1EA] p-4">
-
-                  <div className="flex items-center justify-between">
-
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-[#667085]">
-                        Colour Difference
-                      </p>
-
-                      <p className="mt-1 text-xs text-[#667085]">
-                        CIE76 ΔE
-                      </p>
-                    </div>
-
-                    <p className="text-2xl font-semibold text-[#174A7E]">
-                      {analysis.analysis.delta_e.toFixed(
-                        2
-                      )}
-                    </p>
-
-                  </div>
-
-                </div>
-
-                {/* Notice */}
-                {analysis.analysis
-                  .prototype_notice && (
-                  <div className="border border-amber-200 bg-amber-50 p-4">
-
-                    <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">
-                      Prototype Notice
-                    </p>
-
-                    <p className="mt-2 text-xs leading-5 text-amber-700">
-                      {
-                        analysis.analysis
-                          .prototype_notice
-                      }
-                    </p>
-
-                  </div>
+          {result && (
+            <div className="animate-fade-in space-y-5">
+              {/* Preliminary result */}
+              <div
+                className={cx(
+                  "rounded-md border p-4",
+                  kind === "positive" && "border-danger-line bg-danger-soft",
+                  kind === "negative" && "border-success-line bg-success-soft",
+                  kind === "inconclusive" && "border-warning-line bg-warning-soft",
+                  kind === "unknown" && "border-line bg-surface-2"
                 )}
+              >
+                <p className="text-[11px] font-medium text-muted">Preliminary result</p>
+                <div className="mt-1 flex items-center justify-between gap-3">
+                  <p
+                    className={cx(
+                      "text-2xl font-semibold tracking-tight",
+                      kind === "positive" && "text-danger",
+                      kind === "negative" && "text-success",
+                      kind === "inconclusive" && "text-warning",
+                      kind === "unknown" && "text-ink"
+                    )}
+                  >
+                    {result.result}
+                  </p>
+                  <span
+                    className="h-9 w-9 shrink-0 rounded-md border border-white shadow-card ring-1 ring-black/5"
+                    style={{ background: `rgb(${result.rgb.r}, ${result.rgb.g}, ${result.rgb.b})` }}
+                    title="Measured sample colour"
+                  />
+                </div>
 
-                {/* Continue */}
-                <Link
-                  href="/test/record"
-                  className="block rounded-lg bg-[#174A7E] px-5 py-3 text-center text-sm font-medium text-white transition hover:bg-[#0B1F3A]"
-                >
-                  Continue to Digital Record
-                </Link>
-
+                <div className="mt-3 flex items-center justify-between text-xs">
+                  <span className="text-muted">Confidence</span>
+                  <span className="font-semibold tabular-nums text-ink">
+                    {result.confidence.toFixed(2)}%
+                  </span>
+                </div>
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/80">
+                  <span
+                    className="block h-full rounded-full bg-navy-800 transition-[width] duration-700 ease-out"
+                    style={{ width: `${Math.max(0, Math.min(100, result.confidence))}%` }}
+                  />
+                </div>
               </div>
-            )}
 
-          </section>
+              {/* Image quality */}
+              <MetricGroup title="Image quality">
+                <Metric label="Quality" value={result.quality} />
+                <Metric label="Brightness" value={String(result.brightness)} />
+                <Metric label="Contrast" value={String(result.contrast)} />
+                <Metric label="Sharpness" value={String(result.sharpness)} />
+              </MetricGroup>
 
-        </div>
+              {/* Colour measurements */}
+              <div>
+                <p className="mb-2 text-[11px] font-medium text-muted">Colour measurements</p>
+                <table className="w-full overflow-hidden rounded-md border border-line text-xs">
+                  <tbody className="divide-y divide-line">
+                    <ColourRow
+                      space="RGB"
+                      values={[
+                        ["R", String(result.rgb.r)],
+                        ["G", String(result.rgb.g)],
+                        ["B", String(result.rgb.b)],
+                      ]}
+                    />
+                    <ColourRow
+                      space="HSV"
+                      values={[
+                        ["H", `${result.hsv.h}°`],
+                        ["S", String(result.hsv.s)],
+                        ["V", String(result.hsv.v)],
+                      ]}
+                    />
+                    <ColourRow
+                      space="CIELAB"
+                      values={[
+                        ["L*", String(result.lab.l)],
+                        ["a*", String(result.lab.a)],
+                        ["b*", String(result.lab.b)],
+                      ]}
+                    />
+                    {result.reference_lab && (
+                      <ColourRow
+                        space="Reference"
+                        values={[
+                          ["L*", String(result.reference_lab.l)],
+                          ["a*", String(result.reference_lab.a)],
+                          ["b*", String(result.reference_lab.b)],
+                        ]}
+                      />
+                    )}
+                  </tbody>
+                </table>
+              </div>
 
-        {/* Disclaimer */}
-        <div className="mt-6 border border-[#D9E1EA] bg-white p-4">
+              {/* Calibration + Delta E */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-md border border-line p-3">
+                  <p className="text-[11px] font-medium text-muted">Reference calibration</p>
+                  <p
+                    className={cx(
+                      "mt-1.5 inline-flex items-center gap-1.5 text-[13px] font-semibold",
+                      result.calibration?.enabled ? "text-success" : "text-warning"
+                    )}
+                  >
+                    <span
+                      className={cx(
+                        "h-1.5 w-1.5 rounded-full",
+                        result.calibration?.enabled ? "bg-[#12B76A]" : "bg-[#F5A524]"
+                      )}
+                    />
+                    {result.calibration?.enabled ? "Active" : "Unavailable"}
+                  </p>
+                </div>
+                <div className="rounded-md border border-line p-3">
+                  <p className="text-[11px] font-medium text-muted">Colour difference · CIE76 ΔE</p>
+                  <p className="mt-1 text-lg font-semibold tabular-nums text-ink">
+                    {result.delta_e.toFixed(2)}
+                  </p>
+                </div>
+              </div>
 
-          <p className="text-xs leading-5 text-[#667085]">
+              {result.prototype_notice && (
+                <Alert tone="warning" title="Prototype notice">
+                  {result.prototype_notice}
+                </Alert>
+              )}
 
-            <span className="font-semibold text-[#172033]">
-              Presumptive analysis:
-            </span>{" "}
-            NarcoLens provides digital support for
-            field-test interpretation and documentation.
-            Results do not replace confirmatory
-            laboratory testing.
-
-          </p>
-
-        </div>
-
+              <Link
+                href="/test/record"
+                className={buttonClass({ variant: "primary", size: "lg", className: "w-full" })}
+              >
+                Continue to digital record
+                <ArrowRight size={15} />
+              </Link>
+            </div>
+          )}
+        </Panel>
       </div>
-    </main>
+
+      <Notice title="Presumptive analysis.">
+        NarcoLens provides digital support for field-test interpretation and
+        documentation. Results do not replace confirmatory laboratory testing.
+      </Notice>
+    </div>
   );
 }
 
@@ -808,42 +575,52 @@ export default function AnalysisPage() {
  * ------------------------------------------------------
  */
 
-function InfoItem({
-  label,
-  value,
+function MetricGroup({
+  title,
+  children,
 }: {
-  label: string;
-  value: string;
+  title: string;
+  children: React.ReactNode;
 }) {
   return (
     <div>
-      <p className="text-[10px] font-medium uppercase tracking-wide text-[#98A2B3]">
-        {label}
-      </p>
-
-      <p className="mt-1 truncate text-xs font-medium text-[#172033]">
-        {value}
-      </p>
+      <p className="mb-2 text-[11px] font-medium text-muted">{title}</p>
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-4">
+        {children}
+      </dl>
     </div>
   );
 }
 
-function Metric({
-  label,
-  value,
+function Metric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="bg-white px-3 py-2.5">
+      <dt className="text-[11px] text-muted">{label}</dt>
+      <dd className="mt-0.5 truncate text-[13px] font-semibold tabular-nums text-ink">
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+function ColourRow({
+  space,
+  values,
 }: {
-  label: string;
-  value: string;
+  space: string;
+  values: [string, string][];
 }) {
   return (
-    <div>
-      <p className="text-xs text-[#667085]">
-        {label}
-      </p>
-
-      <p className="mt-1 font-semibold text-[#172033]">
-        {value}
-      </p>
-    </div>
+    <tr>
+      <th scope="row" className="w-24 bg-surface-2 px-3 py-2 text-left text-[11px] font-medium text-muted">
+        {space}
+      </th>
+      {values.map(([label, value]) => (
+        <td key={label} className="px-3 py-2 tabular-nums">
+          <span className="mr-1.5 text-[11px] text-subtle">{label}</span>
+          <span className="font-mono font-medium text-ink">{value}</span>
+        </td>
+      ))}
+    </tr>
   );
 }
