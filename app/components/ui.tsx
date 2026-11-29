@@ -28,16 +28,16 @@ type ButtonSize = "sm" | "md" | "lg";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    "bg-primary text-white shadow-[0_1px_2px_rgb(37_99_235/0.25)] hover:bg-primary-hover",
-  dark: "bg-navy-900 text-white hover:bg-navy-800",
+    "bg-primary text-white shadow-[inset_0_-1px_0_rgb(0_0_0/0.18)] hover:bg-primary-hover",
+  dark: "bg-navy-900 text-white shadow-[inset_0_-1px_0_rgb(0_0_0/0.3)] hover:bg-navy-800",
   secondary:
-    "border border-line bg-white text-ink shadow-card hover:border-line-strong hover:bg-surface-2",
-  ghost: "text-muted hover:bg-surface-2 hover:text-ink",
+    "border border-line-strong bg-white text-ink hover:border-navy-300 hover:bg-surface-2",
+  ghost: "text-ink-2 hover:bg-surface-3 hover:text-ink",
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
-  sm: "h-8 px-3 text-xs",
-  md: "h-9 px-3.5 text-[13px]",
+  sm: "h-8 px-3 text-[13px]",
+  md: "h-9 px-3.5 text-sm",
   lg: "h-11 px-5 text-sm",
 };
 
@@ -51,8 +51,8 @@ export function buttonClass({
   className?: string;
 } = {}) {
   return cx(
-    "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium",
-    "transition-[background-color,border-color,color,box-shadow,transform] duration-150 active:scale-[0.98]",
+    "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-[5px] font-semibold",
+    "transition-[background-color,border-color,color,transform] duration-150 active:translate-y-px",
     "disabled:pointer-events-none disabled:opacity-45",
     BUTTON_VARIANTS[variant],
     BUTTON_SIZES[size],
@@ -80,7 +80,7 @@ export function Button({
 }
 
 /* ==========================================================
-   Panel (card container)
+   Panel — bordered surface with an optional header bar
    ========================================================== */
 
 export function Panel({
@@ -103,18 +103,18 @@ export function Panel({
   return (
     <Tag
       className={cx(
-        "min-w-0 rounded-lg border border-line bg-white shadow-card",
+        "min-w-0 rounded-md border border-line bg-white shadow-card",
         className
       )}
     >
       {(title || actions) && (
-        <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b border-line px-5 py-3.5">
+        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line-soft px-5 py-3.5">
           <div className="min-w-0">
             {title && (
-              <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
+              <h2 className="text-[15px] font-semibold leading-6 text-ink">{title}</h2>
             )}
             {description && (
-              <p className="mt-0.5 text-xs text-muted">{description}</p>
+              <p className="text-[13px] leading-5 text-muted">{description}</p>
             )}
           </div>
 
@@ -134,38 +134,34 @@ export function Panel({
    ========================================================== */
 
 export function PageHeader({
-  eyebrow,
   title,
   description,
+  meta,
   actions,
 }: {
-  eyebrow?: React.ReactNode;
   title: React.ReactNode;
   description?: React.ReactNode;
+  meta?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+    <div className="flex flex-col gap-5 border-b border-line pb-6 lg:flex-row lg:items-end lg:justify-between">
       <div className="min-w-0">
-        {eyebrow && (
-          <p className="mb-1.5 text-xs font-medium text-primary">{eyebrow}</p>
-        )}
-
-        <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-ink sm:text-2xl">
+        <h1 className="text-[26px] font-bold leading-[1.15] tracking-[-0.02em] text-ink sm:text-[30px]">
           {title}
         </h1>
 
         {description && (
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted">
+          <p className="mt-2 max-w-[62ch] text-[15px] leading-6 text-muted">
             {description}
           </p>
         )}
+
+        {meta && <div className="mt-3">{meta}</div>}
       </div>
 
       {actions && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {actions}
-        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
       )}
     </div>
   );
@@ -185,25 +181,25 @@ const ALERT_TONES: Record<
     box: "border-danger-line bg-danger-soft",
     icon: AlertCircle,
     iconClass: "text-danger",
-    title: "text-[#912018]",
+    title: "text-danger",
   },
   warning: {
     box: "border-warning-line bg-warning-soft",
     icon: AlertTriangle,
     iconClass: "text-warning",
-    title: "text-[#93370D]",
+    title: "text-warning",
   },
   info: {
     box: "border-primary-line bg-primary-soft",
     icon: Info,
     iconClass: "text-primary",
-    title: "text-[#1E3A8A]",
+    title: "text-primary-hover",
   },
   success: {
     box: "border-success-line bg-success-soft",
     icon: CheckCircle2,
     iconClass: "text-success",
-    title: "text-[#05603A]",
+    title: "text-success",
   },
 };
 
@@ -227,29 +223,27 @@ export function Alert({
     <div
       role={tone === "danger" ? "alert" : "status"}
       className={cx(
-        "flex animate-fade-in flex-col gap-3 rounded-lg border px-4 py-3 sm:flex-row sm:items-center sm:justify-between",
+        "flex animate-fade-in flex-col gap-3 rounded-md border px-4 py-3 sm:flex-row sm:items-center sm:justify-between",
         style.box,
         className
       )}
     >
-      <div className="flex min-w-0 items-start gap-2.5">
-        <Icon size={16} className={cx("mt-0.5 shrink-0", style.iconClass)} />
+      <div className="flex min-w-0 items-start gap-3">
+        <Icon size={18} className={cx("mt-px shrink-0", style.iconClass)} />
 
         <div className="min-w-0">
           {title && (
-            <p className={cx("text-[13px] font-semibold", style.title)}>
-              {title}
-            </p>
+            <p className={cx("text-sm font-semibold", style.title)}>{title}</p>
           )}
           {children && (
-            <div className="mt-0.5 break-words text-xs leading-5 text-ink-2">
+            <div className="break-words text-[13px] leading-5 text-ink-2">
               {children}
             </div>
           )}
         </div>
       </div>
 
-      {action && <div className="shrink-0 pl-6 sm:pl-0">{action}</div>}
+      {action && <div className="shrink-0 pl-7 sm:pl-0">{action}</div>}
     </div>
   );
 }
@@ -273,14 +267,12 @@ export function EmptyState({
 }) {
   return (
     <div className={cx("px-6 py-12 text-center", className)}>
-      <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-surface-2 text-subtle">
-        <Icon size={18} />
-      </div>
+      <Icon size={26} strokeWidth={1.5} className="mx-auto text-subtle" />
 
-      <p className="mt-3 text-sm font-semibold text-ink">{title}</p>
+      <p className="mt-3 text-[15px] font-semibold text-ink">{title}</p>
 
       {description && (
-        <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-muted">
+        <p className="mx-auto mt-1 max-w-[46ch] text-[13px] leading-5 text-muted">
           {description}
         </p>
       )}
@@ -299,7 +291,7 @@ export function Skeleton({ className }: { className?: string }) {
 }
 
 /* ==========================================================
-   Data field (label / value)
+   Data presentation
    ========================================================== */
 
 export function DataField({
@@ -315,11 +307,11 @@ export function DataField({
 }) {
   return (
     <div className={cx("min-w-0", className)}>
-      <dt className="text-[11px] font-medium text-muted">{label}</dt>
+      <dt className="text-xs font-medium text-muted">{label}</dt>
       <dd
         className={cx(
-          "mt-1 break-words text-[13px] font-medium text-ink",
-          mono && "font-mono text-xs"
+          "mt-1 break-words text-sm font-semibold text-ink",
+          mono && "font-mono text-[13px] font-medium"
         )}
       >
         {value ?? "—"}
@@ -328,7 +320,6 @@ export function DataField({
   );
 }
 
-/* Compact horizontal label/value row */
 export function DataRow({
   label,
   value,
@@ -339,12 +330,12 @@ export function DataRow({
   mono?: boolean;
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 py-2">
-      <dt className="shrink-0 text-xs text-muted">{label}</dt>
+    <div className="grid grid-cols-[minmax(96px,40%)_1fr] items-baseline gap-4 py-2.5">
+      <dt className="text-[13px] text-muted">{label}</dt>
       <dd
         className={cx(
-          "min-w-0 break-words text-right text-xs font-medium text-ink",
-          mono && "font-mono text-[11px]"
+          "min-w-0 break-words text-[13px] font-semibold text-ink",
+          mono && "font-mono text-[12.5px] font-medium"
         )}
       >
         {value ?? "—"}
@@ -353,10 +344,7 @@ export function DataRow({
   );
 }
 
-/* ==========================================================
-   Hash / signature block with copy
-   ========================================================== */
-
+/* Hash / signature value with copy */
 export function HashBlock({
   label,
   value,
@@ -385,23 +373,24 @@ export function HashBlock({
   return (
     <div className="min-w-0">
       <div className="mb-1.5 flex items-center justify-between gap-3">
-        <p className="text-[11px] font-medium text-muted">{label}</p>
+        <p className="text-xs font-medium text-muted">{label}</p>
 
         {state && (
           <span
             className={cx(
-              "text-[11px] font-medium",
+              "inline-flex animate-pop-in items-center gap-1 text-xs font-semibold",
               state === "match" ? "text-success" : "text-danger"
             )}
           >
-            {state === "match" ? "Match" : "Mismatch"}
+            {state === "match" ? <Check size={13} strokeWidth={2.5} /> : <AlertCircle size={13} />}
+            {state === "match" ? "Matches stored value" : "Does not match"}
           </span>
         )}
       </div>
 
       <div
         className={cx(
-          "group relative rounded-md border bg-surface-2 py-2.5 pl-3 pr-10",
+          "relative rounded-[5px] border bg-surface-2 py-2.5 pl-3 pr-10",
           state === "match"
             ? "border-success-line"
             : state === "mismatch"
@@ -411,8 +400,8 @@ export function HashBlock({
       >
         <p
           className={cx(
-            "break-all font-mono text-[11px] leading-5",
-            value ? "text-ink" : "text-subtle"
+            "break-all font-mono text-[12.5px] leading-5",
+            value ? "text-ink" : "font-sans text-subtle"
           )}
         >
           {value || placeholder}
@@ -423,13 +412,9 @@ export function HashBlock({
             type="button"
             onClick={copy}
             aria-label={`Copy ${label}`}
-            className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded text-subtle transition hover:bg-white hover:text-ink"
+            className="absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded text-subtle transition-colors hover:bg-white hover:text-ink"
           >
-            {copied ? (
-              <Check size={13} className="text-success" />
-            ) : (
-              <Copy size={13} />
-            )}
+            {copied ? <Check size={14} className="text-success" /> : <Copy size={14} />}
           </button>
         )}
       </div>
@@ -437,8 +422,36 @@ export function HashBlock({
   );
 }
 
+/* Confidence meter on a 0–100 scale */
+export function Meter({
+  value,
+  className,
+  tone = "navy",
+}: {
+  value: number;
+  className?: string;
+  tone?: "navy" | "light";
+}) {
+  const clamped = Math.max(0, Math.min(100, value));
+
+  return (
+    <span
+      className={cx(
+        "relative block h-1.5 overflow-hidden rounded-full",
+        tone === "light" ? "bg-white/70" : "bg-surface-3",
+        className
+      )}
+    >
+      <span
+        className="absolute inset-y-0 left-0 rounded-full bg-navy-700 transition-[width] duration-700 ease-out"
+        style={{ width: `${clamped}%` }}
+      />
+    </span>
+  );
+}
+
 /* ==========================================================
-   Notice (presumptive-result disclaimers)
+   Footnote notice (presumptive results)
    ========================================================== */
 
 export function Notice({
@@ -449,11 +462,8 @@ export function Notice({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-3 rounded-lg border border-line bg-white/60 px-4 py-3">
-      <Info size={15} className="mt-0.5 shrink-0 text-subtle" />
-      <p className="text-xs leading-5 text-muted">
-        <span className="font-semibold text-ink-2">{title}</span> {children}
-      </p>
-    </div>
+    <aside className="border-l-2 border-navy-300 pl-4 text-[13px] leading-5 text-muted">
+      <span className="font-semibold text-ink-2">{title}</span> {children}
+    </aside>
   );
 }

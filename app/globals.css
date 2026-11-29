@@ -1,61 +1,71 @@
 @import "tailwindcss";
 
 /* ==========================================================
-   NarcoLens design tokens
+   NarcoLens V2 design tokens
+   Institutional light interface, deep navy navigation.
    ========================================================== */
 
 @theme {
-  --font-sans: var(--font-ibm-plex), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
 
   /* Brand */
   --color-navy-950: #0b1424;
-  --color-navy-900: #101b2d;
-  --color-navy-800: #17263d;
-  --color-navy-700: #22344f;
-  --color-navy-600: #33486a;
+  --color-navy-900: #101c30;
+  --color-navy-800: #172943;
+  --color-navy-700: #22375a;
+  --color-navy-600: #34507a;
+  --color-navy-300: #9fb0c8;
+  --color-navy-200: #c6d1e0;
 
-  --color-primary: #2563eb;
-  --color-primary-hover: #1d4ed8;
-  --color-primary-soft: #eef3fe;
-  --color-primary-line: #c7d7fb;
+  --color-primary: #2457d6;
+  --color-primary-hover: #1c47b4;
+  --color-primary-soft: #ebf0fc;
+  --color-primary-line: #c2d0f3;
 
   /* Surfaces & text */
-  --color-canvas: #f4f6fa;
+  --color-canvas: #eef2f7;
   --color-surface: #ffffff;
-  --color-surface-2: #f8fafc;
-  --color-ink: #172033;
-  --color-ink-2: #334155;
-  --color-muted: #64748b;
-  --color-subtle: #94a3b8;
-  --color-line: #e2e8f0;
-  --color-line-strong: #cbd5e1;
+  --color-surface-2: #f6f8fb;
+  --color-surface-3: #e6ebf2;
+  --color-ink: #152238;
+  --color-ink-2: #334259;
+  --color-muted: #66758a;
+  --color-subtle: #8b98aa;
+  --color-line: #d8e0ea;
+  --color-line-soft: #e6ebf1;
+  --color-line-strong: #bfcadb;
 
-  /* Semantic */
-  --color-success: #067647;
-  --color-success-soft: #ecfdf3;
-  --color-success-line: #abefc6;
-  --color-danger: #b42318;
-  --color-danger-soft: #fef3f2;
-  --color-danger-line: #fecdca;
-  --color-warning: #b54708;
-  --color-warning-soft: #fffaeb;
-  --color-warning-line: #fedf89;
+  /* Status (restrained) */
+  --color-success: #1d6b45;
+  --color-success-mark: #2f8a5b;
+  --color-success-soft: #eaf4ee;
+  --color-success-line: #bcdcc9;
+  --color-danger: #a8322a;
+  --color-danger-mark: #c2463c;
+  --color-danger-soft: #fbeeec;
+  --color-danger-line: #efc6c1;
+  --color-warning: #8a5a06;
+  --color-warning-mark: #c48f1f;
+  --color-warning-soft: #fcf4e2;
+  --color-warning-line: #ecd59f;
 
   /* Elevation */
-  --shadow-card: 0 1px 2px rgb(16 27 45 / 0.04), 0 1px 3px rgb(16 27 45 / 0.03);
-  --shadow-raised: 0 4px 12px -2px rgb(16 27 45 / 0.08), 0 2px 4px -2px rgb(16 27 45 / 0.05);
-  --shadow-overlay: 0 24px 48px -12px rgb(16 27 45 / 0.28);
+  --shadow-card: 0 1px 2px rgb(16 28 48 / 0.05);
+  --shadow-raised: 0 6px 16px -4px rgb(16 28 48 / 0.12), 0 2px 4px -2px rgb(16 28 48 / 0.06);
+  --shadow-overlay: 0 24px 48px -12px rgb(16 28 48 / 0.32);
+  --shadow-sheet: 0 1px 2px rgb(16 28 48 / 0.06), 0 12px 32px -12px rgb(16 28 48 / 0.14);
 
   /* Motion */
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
 
-  --animate-page-in: page-in 260ms var(--ease-out-quart) backwards;
+  --animate-page-in: page-in 240ms var(--ease-out-quart) backwards;
   --animate-fade-in: fade-in 180ms ease-out both;
   --animate-drawer-in: drawer-in 240ms var(--ease-out-quart) both;
-  --animate-pop-in: pop-in 200ms var(--ease-out-quart) both;
-  --animate-bar-grow: bar-grow 520ms var(--ease-out-quart) both;
+  --animate-pop-in: pop-in 220ms var(--ease-out-quart) both;
+  --animate-bar-grow: bar-grow 560ms var(--ease-out-quart) both;
   --animate-shimmer: shimmer 1.4s linear infinite;
+  --animate-indeterminate: indeterminate 1.3s var(--ease-out-quart) infinite;
 }
 
 @keyframes page-in {
@@ -63,18 +73,11 @@
     opacity: 0;
     transform: translateY(6px);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 @keyframes fade-in {
   from {
     opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
 
@@ -82,37 +85,18 @@
   from {
     transform: translateX(-100%);
   }
-  to {
-    transform: translateX(0);
-  }
 }
 
 @keyframes pop-in {
   from {
     opacity: 0;
-    transform: scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
+    transform: scale(0.96);
   }
 }
 
 @keyframes bar-grow {
   from {
     transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-
-@keyframes scan {
-  from {
-    transform: translateY(-100%);
-  }
-  to {
-    transform: translateY(340%);
   }
 }
 
@@ -122,6 +106,24 @@
   }
   to {
     background-position: -200% 0;
+  }
+}
+
+@keyframes indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes draw-line {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
   }
 }
 
@@ -139,13 +141,14 @@
     background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    text-rendering: optimizeLegibility;
   }
 
   ::selection {
-    background: rgb(37 99 235 / 0.16);
+    background: rgb(36 87 214 / 0.16);
   }
 
   :focus-visible {
@@ -159,13 +162,8 @@
    ========================================================== */
 
 @utility skeleton {
-  border-radius: 4px;
-  background: linear-gradient(
-    90deg,
-    #edf1f6 0%,
-    #f6f8fb 50%,
-    #edf1f6 100%
-  );
+  border-radius: 3px;
+  background: linear-gradient(90deg, #e6ebf2 0%, #f1f4f8 50%, #e6ebf2 100%);
   background-size: 200% 100%;
   animation: var(--animate-shimmer);
 }
@@ -175,16 +173,45 @@
   scrollbar-color: var(--color-line-strong) transparent;
 }
 
-/* Sidebar active indicator slides between nav items */
-.nav-indicator {
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sliding sidebar "case-file tab" */
+.nav-tab {
   transition:
-    transform 280ms var(--ease-out-quart),
+    transform 300ms var(--ease-out-quart),
     opacity 160ms ease;
 }
 
-/* Sidebar width transition */
 .sidebar-shell {
   transition: width 220ms var(--ease-out-quart);
+}
+
+/* Line chart draw-in (paths use pathLength="1") */
+.draw-line {
+  stroke-dasharray: 1;
+  animation: draw-line 900ms var(--ease-out-quart) both;
+}
+
+/* ==========================================================
+   Print (digital record document)
+   ========================================================== */
+
+@media print {
+  body {
+    background: #fff;
+  }
+
+  .print-hidden {
+    display: none !important;
+  }
+
+  .print-sheet {
+    box-shadow: none !important;
+    border: 0 !important;
+    max-width: none !important;
+  }
 }
 
 /* ==========================================================

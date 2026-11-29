@@ -12,15 +12,15 @@ import {
 const RESULT_STYLES: Record<ResultKind, { box: string; dot: string }> = {
   negative: {
     box: "border-success-line bg-success-soft text-success",
-    dot: "bg-[#12B76A]",
+    dot: "bg-success-mark",
   },
   positive: {
     box: "border-danger-line bg-danger-soft text-danger",
-    dot: "bg-[#E5484D]",
+    dot: "bg-danger-mark",
   },
   inconclusive: {
     box: "border-warning-line bg-warning-soft text-warning",
-    dot: "bg-[#F5A524]",
+    dot: "bg-warning-mark",
   },
   unknown: {
     box: "border-line bg-surface-2 text-muted",
@@ -41,28 +41,36 @@ export function ResultBadge({
   return (
     <span
       className={cx(
-        "inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-[11px] font-medium",
+        "inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-[4px] border px-2 text-xs font-semibold",
         style.box,
         className
       )}
     >
-      <span className={cx("h-1.5 w-1.5 rounded-full", style.dot)} />
+      <span className={cx("h-2 w-2 rounded-full", style.dot)} />
       {kind === "unknown" ? result || RESULT_LABEL.unknown : RESULT_LABEL[kind]}
     </span>
   );
 }
 
+/* Left rule colour for result-coded rows */
+export const RESULT_RAIL: Record<ResultKind, string> = {
+  negative: "bg-success-mark",
+  positive: "bg-danger-mark",
+  inconclusive: "bg-warning-mark",
+  unknown: "bg-subtle",
+};
+
 /*
- * Integrity badge: combines the stored verification status
- * with whether the record carries a signed payload.
+ * Integrity: combines the stored verification status with
+ * whether the record carries a signed payload.
  */
 export function IntegrityBadge({ record }: { record: TestRecord }) {
   const stored = record.verification_status?.toLowerCase();
 
   if (stored === "verified") {
     return (
-      <span className="inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-md border border-success-line bg-success-soft px-2 text-[11px] font-medium text-success">
-        <ShieldCheck size={12} />
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold text-success">
+        <ShieldCheck size={15} />
         Verified
       </span>
     );
@@ -70,16 +78,16 @@ export function IntegrityBadge({ record }: { record: TestRecord }) {
 
   if (isSigned(record)) {
     return (
-      <span className="inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-md border border-primary-line bg-primary-soft px-2 text-[11px] font-medium text-primary">
-        <ShieldCheck size={12} />
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-semibold text-navy-700">
+        <ShieldCheck size={15} className="text-primary" />
         Signed
       </span>
     );
   }
 
   return (
-    <span className="inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-surface-2 px-2 text-[11px] font-medium text-muted">
-      <ShieldAlert size={12} />
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-muted">
+      <ShieldAlert size={15} />
       Unsigned
     </span>
   );

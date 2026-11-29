@@ -1,27 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowDown,
   ArrowUp,
-    CalendarDays,
+  CalendarDays,
+  Check,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Copy,
   RefreshCw,
   ScanLine,
   Search,
   SearchX,
-  ShieldCheck,
   X,
 } from "lucide-react";
 
-import { IntegrityBadge, ResultBadge } from "@/app/components/badges";
+import { IntegrityBadge, RESULT_RAIL, ResultBadge } from "@/app/components/badges";
 import {
   Alert,
   Button,
   EmptyState,
+  Meter,
   Notice,
   PageHeader,
   Skeleton,
@@ -52,6 +55,9 @@ const PAGE_SIZES = [10, 25, 50];
 const noopSubscribe = () => () => {};
 
 export default function TestRecordsPage() {
+  const router = useRouter();
+  const searchRef = useRef<HTMLInputElement | null>(null);
+
   const [records, setRecords] = useState<TestRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -80,6 +86,19 @@ export default function TestRecordsPage() {
 
   useEffect(() => {
     void loadRecords();
+  }, []);
+
+  /* "/" focuses the search field */
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (event.key !== "/" || target?.closest("input, textarea, select")) return;
+      event.preventDefault();
+      searchRef.current?.focus();
+    };
+
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   async function loadRecords() {
@@ -191,19 +210,29 @@ export default function TestRecordsPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
-        eyebrow="Record management"
-        title="Test Records"
-        description="Search, filter and review digitally recorded presumptive field-test results."
+        title="Test records"
+        description="Search and review every digitally recorded presumptive field test. Open a record to verify its integrity."
+        meta={
+          <p className="text-[13px] text-muted">
+            {loading
+              ? " "
+              : `${records.length.toLocaleString()} records in the database${
+                  lastUpdated
+                    ? `, synced at ${lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+                    : ""
+                }`}
+          </p>
+        }
         actions={
           <>
             <Button onClick={() => void loadRecords()} disabled={refreshing}>
-              <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
+              <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
               {refreshing ? "Refreshing" : "Refresh"}
             </Button>
             <Link href="/test" className={buttonClass({ variant: "primary" })}>
-              <ScanLine size={15} />
+              <ScanLine size={16} />
               New test
             </Link>
           </>
@@ -213,7 +242,7 @@ export default function TestRecordsPage() {
       {error && (
         <Alert
           tone="danger"
-          title="Could not load records"
+          title="Records could not be loaded"
           action={
             <Button size="sm" onClick={() => void loadRecords()} disabled={refreshing}>
               Try again
@@ -224,73 +253,31 @@ export default function TestRecordsPage() {
         </Alert>
       )}
 
-      <section className="overflow-hidden rounded-lg border border-line bg-white shadow-card">
-        {/* Result tabs */}
-        <div className="overflow-x-auto border-b border-line scrollbar-thin">
-          <div role="tablist" aria-label="Filter by result" className="flex min-w-max px-2">
-            {tabs.map((tab) => {
-              const active = resultFilter === tab.value;
-
-              return (
-                <button
-                  key={tab.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => update(setResultFilter)(tab.value)}
-                  className={cx(
-                    "relative flex h-11 items-center gap-2 px-3 text-[13px] font-medium transition-colors",
-                    active ? "text-ink" : "text-muted hover:text-ink"
-                  )}
-                >
-                  {tab.value !== "all" && (
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ background: RESULT_COLOR[tab.value] }}
-                    />
-                  )}
-                  {tab.label}
-                  <span
-                    className={cx(
-                      "rounded px-1.5 py-0.5 text-[11px] tabular-nums",
-                      active ? "bg-navy-900 text-white" : "bg-surface-2 text-muted"
-                    )}
-                  >
-                    {loading ? "–" : tab.count}
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className={cx(
-                      "absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary transition-opacity duration-200",
-                      active ? "opacity-100" : "opacity-0"
-                    )}
-                  />
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Toolbar */}
-        <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center">
+      <section className="overflow-hidden rounded-md border border-line bg-white shadow-card">
+        {/* Search & filters */}
+        <div className="flex flex-col gap-3 border-b border-line-soft p-4 xl:flex-row xl:items-center">
           <div className="relative min-w-0 flex-1">
             <Search
-              size={15}
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle"
+              size={17}
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-subtle"
             />
             <input
+              ref={searchRef}
               type="search"
               aria-label="Search records"
               value={search}
               onChange={(event) => update(setSearch)(event.target.value)}
-              placeholder="Search record ID, case, reagent, profile or operator"
-              className="h-9 w-full rounded-md border border-line bg-white pl-9 pr-3 text-[13px] text-ink outline-none transition placeholder:text-subtle focus:border-primary focus:ring-3 focus:ring-primary/10"
+              placeholder="Search record number, case, method, profile or operator"
+              className="h-10 w-full rounded-[5px] border border-line-strong bg-white pl-10 pr-10 text-sm text-ink outline-none transition placeholder:text-subtle hover:border-navy-300 focus:border-primary focus:ring-3 focus:ring-primary/15"
             />
+            <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-[3px] border border-line bg-surface-2 px-1.5 font-mono text-xs text-muted sm:block">
+              /
+            </kbd>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-md border border-line bg-white pl-2.5 focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/10">
-              <CalendarDays size={14} className="shrink-0 text-subtle" />
+            <div className="flex h-10 items-center gap-1.5 rounded-[5px] border border-line-strong bg-white pl-3 focus-within:border-primary focus-within:ring-3 focus-within:ring-primary/15">
+              <CalendarDays size={16} className="shrink-0 text-subtle" />
               <label className="sr-only" htmlFor="date-from">From date</label>
               <input
                 id="date-from"
@@ -298,9 +285,9 @@ export default function TestRecordsPage() {
                 value={dateFrom}
                 max={dateTo || undefined}
                 onChange={(event) => update(setDateFrom)(event.target.value)}
-                className="h-9 w-[118px] bg-transparent text-xs text-ink outline-none"
+                className="h-full w-[124px] bg-transparent text-[13px] text-ink outline-none"
               />
-              <span className="text-xs text-subtle">–</span>
+              <span className="text-[13px] text-subtle">to</span>
               <label className="sr-only" htmlFor="date-to">To date</label>
               <input
                 id="date-to"
@@ -308,7 +295,7 @@ export default function TestRecordsPage() {
                 value={dateTo}
                 min={dateFrom || undefined}
                 onChange={(event) => update(setDateTo)(event.target.value)}
-                className="h-9 w-[118px] bg-transparent pr-2 text-xs text-ink outline-none"
+                className="h-full w-[124px] bg-transparent pr-2 text-[13px] text-ink outline-none"
               />
             </div>
 
@@ -316,20 +303,63 @@ export default function TestRecordsPage() {
             <select
               id="integrity-filter"
               value={integrityFilter}
-              onChange={(event) =>
-                update(setIntegrityFilter)(event.target.value as IntegrityFilter)
-              }
-              className="h-9 rounded-md border border-line bg-white px-2.5 text-xs font-medium text-ink-2 outline-none focus:border-primary focus:ring-3 focus:ring-primary/10"
+              onChange={(event) => update(setIntegrityFilter)(event.target.value as IntegrityFilter)}
+              className="h-10 rounded-[5px] border border-line-strong bg-white px-3 text-[13px] font-medium text-ink outline-none hover:border-navy-300 focus:border-primary focus:ring-3 focus:ring-primary/15"
             >
-              <option value="all">All integrity states</option>
+              <option value="all">Any integrity state</option>
               <option value="signed">Signed records</option>
-              <option value="unsigned">Unsigned / legacy</option>
+              <option value="unsigned">Unsigned or legacy</option>
             </select>
+          </div>
+        </div>
 
+        {/* Result filter + summary */}
+        <div className="flex flex-col gap-3 border-b border-line px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="overflow-x-auto scrollbar-thin">
+            <div role="radiogroup" aria-label="Filter by result" className="flex min-w-max gap-1">
+              {tabs.map((tab) => {
+                const active = resultFilter === tab.value;
+
+                return (
+                  <button
+                    key={tab.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => update(setResultFilter)(tab.value)}
+                    className={cx(
+                      "inline-flex h-8 items-center gap-2 rounded-[4px] px-3 text-[13px] font-semibold transition-colors",
+                      active ? "bg-navy-900 text-white" : "text-ink-2 hover:bg-surface-3"
+                    )}
+                  >
+                    {tab.value !== "all" && (
+                      <span className="h-2 w-2 rounded-full" style={{ background: RESULT_COLOR[tab.value] }} />
+                    )}
+                    {tab.label}
+                    <span className={cx("tabular", active ? "text-navy-200" : "text-muted")}>
+                      {loading ? "–" : tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 text-[13px] text-muted">
+            <span>
+              {loading ? (
+                "Loading records"
+              ) : (
+                <>
+                  Showing <span className="font-semibold tabular text-ink">{filteredRecords.length}</span> of{" "}
+                  <span className="tabular">{records.length}</span>
+                </>
+              )}
+            </span>
             {hasFilters && (
               <Button variant="ghost" size="sm" onClick={clearFilters}>
-                <X size={13} />
-                Clear
+                <X size={14} />
+                Clear filters
               </Button>
             )}
           </div>
@@ -337,13 +367,13 @@ export default function TestRecordsPage() {
 
         {/* Content */}
         {loading ? (
-          <div className="divide-y divide-line">
+          <div className="divide-y divide-line-soft">
             {Array.from({ length: 8 }, (_, i) => (
               <div key={i} className="flex items-center gap-6 px-5 py-4">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="hidden h-4 w-32 md:block" />
-                <Skeleton className="hidden h-6 w-20 md:block" />
-                <Skeleton className="hidden h-4 w-16 lg:block" />
+                <Skeleton className="h-4 w-44" />
+                <Skeleton className="hidden h-4 w-36 md:block" />
+                <Skeleton className="hidden h-6 w-24 md:block" />
+                <Skeleton className="hidden h-4 w-20 lg:block" />
                 <Skeleton className="ml-auto h-4 w-28" />
               </div>
             ))}
@@ -352,14 +382,14 @@ export default function TestRecordsPage() {
           <EmptyState
             icon={ClipboardList}
             title="Records are unavailable"
-            description="Resolve the connection issue and try refreshing."
+            description="The records database could not be reached. Check the connection and refresh."
           />
         ) : filteredRecords.length === 0 ? (
           records.length === 0 ? (
             <EmptyState
               icon={ClipboardList}
               title="No test records yet"
-              description="Completed records will appear here once saved."
+              description="Completed tests appear here once their digital record is saved."
               action={
                 <Link href="/test" className={buttonClass({ variant: "primary", size: "sm" })}>
                   Start new test
@@ -369,8 +399,8 @@ export default function TestRecordsPage() {
           ) : (
             <EmptyState
               icon={SearchX}
-              title="No matching records"
-              description="Try a different search term, date range or result filter."
+              title="No records match these filters"
+              description="Change the search term, date range or result filter."
               action={
                 <Button size="sm" onClick={clearFilters}>
                   Clear filters
@@ -382,87 +412,96 @@ export default function TestRecordsPage() {
           <>
             {/* Desktop table */}
             <div className="relative hidden overflow-x-auto scrollbar-thin md:block">
-              <table className="w-full min-w-[900px] text-left">
+              <table className="w-full min-w-[1000px] text-left">
                 <thead>
-                  <tr className="border-b border-line bg-surface-2">
-                    <Th>Record</Th>
-                    <Th>Reagent / profile</Th>
+                  <tr className="border-b border-line bg-surface-2 text-xs font-semibold text-muted">
+                    <Th className="pl-6">Record</Th>
+                    <Th>Method</Th>
                     <Th>Result</Th>
                     <Th>Confidence</Th>
-                    <Th>Operator</Th>
                     <Th>
                       <button
                         type="button"
                         onClick={() => setSortAsc((value) => !value)}
-                        className="inline-flex items-center gap-1 hover:text-ink"
-                        aria-label={`Sort by date ${sortAsc ? "descending" : "ascending"}`}
+                        className="inline-flex items-center gap-1 transition-colors hover:text-ink"
+                        aria-label={`Sort by test date, ${sortAsc ? "newest first" : "oldest first"}`}
                       >
-                        Date & time
-                        {sortAsc ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
+                        Tested
+                        {sortAsc ? <ArrowUp size={13} /> : <ArrowDown size={13} />}
                       </button>
                     </Th>
+                    <Th>Operator</Th>
                     <Th>Integrity</Th>
-                    <Th>
-                      <span className="sr-only">Action</span>
+                    <Th className="pr-5">
+                      <span className="sr-only">Open</span>
                     </Th>
                   </tr>
                 </thead>
 
-                <tbody className="divide-y divide-line">
+                <tbody className="divide-y divide-line-soft">
                   {pageRecords.map((record) => {
                     const date = recordDate(record);
                     const href = `/verify?record=${encodeURIComponent(record.record_id)}`;
+                    const location = formatLocation(record.latitude, record.longitude, 3);
 
                     return (
-                      <tr key={record.id} className="transition-colors hover:bg-surface-2">
-                        <td className="px-4 py-3">
-                          <Link
-                            href={href}
-                            className="whitespace-nowrap font-mono text-xs font-medium text-ink hover:text-primary"
-                          >
-                            {record.record_id}
-                          </Link>
-                          <p className="mt-0.5 max-w-[200px] truncate text-[11px] text-muted">
+                      <tr
+                        key={record.id}
+                        onClick={() => router.push(href)}
+                        className="group cursor-pointer transition-colors hover:bg-surface-2"
+                      >
+                        <td className="relative py-3.5 pl-6 pr-4">
+                          <span
+                            aria-hidden="true"
+                            className={cx("absolute inset-y-0 left-0 w-[3px]", RESULT_RAIL[resultKind(record.result)])}
+                          />
+                          <span className="flex items-center gap-1.5">
+                            <Link
+                              href={href}
+                              onClick={(event) => event.stopPropagation()}
+                              className="whitespace-nowrap font-mono text-[13.5px] font-medium text-ink hover:text-primary hover:underline"
+                            >
+                              {record.record_id}
+                            </Link>
+                            <CopyId value={record.record_id} />
+                          </span>
+                          <span className="mt-0.5 block max-w-[220px] truncate text-[13px] text-muted">
                             {record.case_id || "No case reference"}
-                          </p>
+                          </span>
                         </td>
-                        <td className="px-4 py-3">
-                          <p className="max-w-[180px] truncate text-xs text-ink">
+                        <td className="px-4 py-3.5">
+                          <span className="block max-w-[210px] truncate text-[13px] font-medium text-ink">
                             {record.reagent || record.test_kit || "—"}
-                          </p>
-                          <p className="mt-0.5 font-mono text-[11px] text-muted">
-                            {record.profile_id
-                              ? `${record.profile_id} v${record.profile_version || "—"}`
-                              : "—"}
-                          </p>
+                          </span>
+                          <span className="mt-0.5 block font-mono text-xs text-muted">
+                            {record.profile_id ? `${record.profile_id} v${record.profile_version || "—"}` : "No profile"}
+                          </span>
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3.5">
                           <ResultBadge result={record.result} />
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3.5">
                           <Confidence value={record.confidence} />
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-ink-2">
+                        <td className="whitespace-nowrap px-4 py-3.5">
+                          <span className="block text-[13px] text-ink">
+                            {formatDate(date)}, <span className="tabular">{formatTime(date)}</span>
+                          </span>
+                          <span className="mt-0.5 block font-mono text-xs text-muted">
+                            {location ?? "No location"}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3.5 font-mono text-[13px] text-ink-2">
                           {record.operator_id || "—"}
                         </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <p className="text-xs text-ink">{formatDate(date)}</p>
-                          <p className="mt-0.5 text-[11px] tabular-nums text-muted">
-                            {formatTime(date)}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3.5">
                           <IntegrityBadge record={record} />
                         </td>
-                        <td className="px-4 py-3 text-right">
-                          <Link
-                            href={href}
-                            aria-label={`Verify record ${record.record_id}`}
-                            title="Verify record"
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-primary-soft hover:text-primary"
-                          >
-                            <ShieldCheck size={15} />
-                          </Link>
+                        <td className="py-3.5 pr-5 text-right">
+                          <ChevronRight
+                            size={18}
+                            className="inline text-subtle transition-[color,transform] duration-150 group-hover:translate-x-0.5 group-hover:text-primary"
+                          />
                         </td>
                       </tr>
                     );
@@ -472,34 +511,41 @@ export default function TestRecordsPage() {
             </div>
 
             {/* Mobile cards */}
-            <ul className="divide-y divide-line md:hidden">
+            <ul className="divide-y divide-line-soft md:hidden">
               {pageRecords.map((record) => {
                 const date = recordDate(record);
                 const location = formatLocation(record.latitude, record.longitude, 3);
 
                 return (
-                  <li key={record.id}>
+                  <li key={record.id} className="relative">
+                    <span
+                      aria-hidden="true"
+                      className={cx("absolute inset-y-0 left-0 w-[3px]", RESULT_RAIL[resultKind(record.result)])}
+                    />
                     <Link
                       href={`/verify?record=${encodeURIComponent(record.record_id)}`}
-                      className="block px-4 py-3.5 transition-colors active:bg-surface-2"
+                      className="block px-4 py-4 transition-colors active:bg-surface-2"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <p className="truncate font-mono text-xs font-medium text-ink">
+                          <p className="truncate font-mono text-[13.5px] font-medium text-ink">
                             {record.record_id}
                           </p>
-                          <p className="mt-0.5 truncate text-[11px] text-muted">
-                            {record.case_id || "No case reference"} ·{" "}
-                            {record.reagent || record.test_kit || "—"}
+                          <p className="mt-0.5 truncate text-[13px] text-muted">
+                            {record.case_id || "No case reference"}
                           </p>
                         </div>
                         <ResultBadge result={record.result} />
                       </div>
 
-                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                      <p className="mt-2 truncate text-[13px] text-ink-2">
+                        {record.reagent || record.test_kit || "—"}
+                      </p>
+
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                         <span>
-                          {formatDate(date)} · {formatTime(date)}
-                          {location && <> · {location}</>}
+                          {formatDate(date)}, {formatTime(date)}
+                          {location && <span className="font-mono">  {location}</span>}
                         </span>
                         <IntegrityBadge record={record} />
                       </div>
@@ -510,19 +556,14 @@ export default function TestRecordsPage() {
             </ul>
 
             {/* Pagination */}
-            <div className="flex flex-col gap-3 border-t border-line bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <div className="flex items-center gap-3 text-xs text-muted">
+            <div className="flex flex-col gap-3 border-t border-line bg-surface-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+              <div className="flex items-center gap-3 text-[13px] text-muted">
                 <span>
-                  <span className="font-medium tabular-nums text-ink">
+                  Rows{" "}
+                  <span className="font-semibold tabular text-ink">
                     {pageStart + 1}–{Math.min(pageStart + pageSize, filteredRecords.length)}
                   </span>{" "}
-                  of{" "}
-                  <span className="font-medium tabular-nums text-ink">
-                    {filteredRecords.length}
-                  </span>
-                  {filteredRecords.length !== records.length && (
-                    <> (filtered from {records.length})</>
-                  )}
+                  of <span className="tabular">{filteredRecords.length}</span>
                 </span>
 
                 <label className="sr-only" htmlFor="page-size">Rows per page</label>
@@ -530,17 +571,17 @@ export default function TestRecordsPage() {
                   id="page-size"
                   value={pageSize}
                   onChange={(event) => update(setPageSize)(Number(event.target.value))}
-                  className="h-7 rounded border border-line bg-white px-1.5 text-xs text-ink-2 outline-none focus:border-primary"
+                  className="h-8 rounded-[4px] border border-line-strong bg-white px-2 text-[13px] text-ink-2 outline-none focus:border-primary"
                 >
                   {PAGE_SIZES.map((size) => (
                     <option key={size} value={size}>
-                      {size} / page
+                      {size} per page
                     </option>
                   ))}
                 </select>
               </div>
 
-              <div className="flex items-center gap-1">
+              <nav aria-label="Pagination" className="flex items-center gap-1">
                 <Button
                   size="sm"
                   onClick={() => setPage(currentPage - 1)}
@@ -548,12 +589,12 @@ export default function TestRecordsPage() {
                   aria-label="Previous page"
                   className="w-8 px-0"
                 >
-                  <ChevronLeft size={14} />
+                  <ChevronLeft size={16} />
                 </Button>
 
                 {pageNumbers(currentPage, pageCount).map((value, index) =>
                   value === null ? (
-                    <span key={`gap-${index}`} className="w-6 text-center text-xs text-subtle">
+                    <span key={`gap-${index}`} className="w-7 text-center text-[13px] text-subtle">
                       …
                     </span>
                   ) : (
@@ -563,7 +604,7 @@ export default function TestRecordsPage() {
                       onClick={() => setPage(value)}
                       aria-current={value === currentPage ? "page" : undefined}
                       className={cx(
-                        "h-8 min-w-8 rounded-md px-2 text-xs font-medium tabular-nums transition-colors",
+                        "h-8 min-w-8 rounded-[4px] px-2 text-[13px] font-semibold tabular transition-colors",
                         value === currentPage
                           ? "bg-navy-900 text-white"
                           : "text-ink-2 hover:bg-white"
@@ -581,30 +622,18 @@ export default function TestRecordsPage() {
                   aria-label="Next page"
                   className="w-8 px-0"
                 >
-                  <ChevronRight size={14} />
+                  <ChevronRight size={16} />
                 </Button>
-              </div>
+              </nav>
             </div>
           </>
         )}
       </section>
 
-      <p className="text-[11px] text-subtle">
-        Source: Supabase · test_records
-        {lastUpdated && (
-          <>
-            {" "}· Last synced{" "}
-            {lastUpdated.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-          </>
-        )}
-      </p>
-
-      <Notice title="Important notice.">
-        NarcoLens supports digital documentation and prototype interpretation
-        of presumptive field-test results. A stored record or successful
-        integrity check does not establish the accuracy of the underlying test
-        result. Confirmatory laboratory testing remains necessary where
-        applicable.
+      <Notice title="Important.">
+        A stored record or a successful integrity check does not establish the
+        accuracy of the underlying presumptive result. Confirmatory laboratory
+        testing remains necessary where applicable.
       </Notice>
     </div>
   );
@@ -631,12 +660,9 @@ function pageNumbers(current: number, count: number): (number | null)[] {
   return result;
 }
 
-function Th({ children }: { children: React.ReactNode }) {
+function Th({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <th
-      scope="col"
-      className="whitespace-nowrap px-4 py-2.5 text-[11px] font-medium text-muted first:pl-5 last:pr-5"
-    >
+    <th scope="col" className={cx("whitespace-nowrap px-4 py-3 font-semibold", className)}>
       {children}
     </th>
   );
@@ -644,20 +670,37 @@ function Th({ children }: { children: React.ReactNode }) {
 
 function Confidence({ value }: { value: number | null }) {
   if (value == null) {
-    return <span className="text-xs text-subtle">—</span>;
+    return <span className="text-[13px] text-subtle">—</span>;
   }
 
-  const clamped = Math.max(0, Math.min(100, value));
+  return (
+    <span className="flex items-center gap-2.5">
+      <Meter value={value} className="hidden w-12 xl:block" />
+      <span className="text-[13px] font-semibold tabular text-ink-2">{value.toFixed(1)}%</span>
+    </span>
+  );
+}
+
+function CopyId({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
 
   return (
-    <div className="flex items-center gap-2">
-      <span className="hidden h-1 w-10 overflow-hidden rounded-full bg-[#EEF2F6] xl:block">
-        <span
-          className="block h-full rounded-full bg-navy-600"
-          style={{ width: `${clamped}%` }}
-        />
-      </span>
-      <span className="text-xs tabular-nums text-ink-2">{value.toFixed(1)}%</span>
-    </div>
+    <button
+      type="button"
+      aria-label={`Copy record number ${value}`}
+      onClick={async (event) => {
+        event.stopPropagation();
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 1400);
+        } catch {
+          // Clipboard unavailable; ignore.
+        }
+      }}
+      className="flex h-6 w-6 items-center justify-center rounded text-subtle opacity-0 transition-opacity hover:bg-surface-3 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
+    >
+      {copied ? <Check size={13} className="text-success" /> : <Copy size={13} />}
+    </button>
   );
 }

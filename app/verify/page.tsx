@@ -11,7 +11,6 @@ import {
   ImageOff,
   KeyRound,
   Loader2,
-  MapPin,
   Search,
   ShieldCheck,
   ShieldX,
@@ -26,8 +25,6 @@ import {
   HashBlock,
   Notice,
   PageHeader,
-  Panel,
-  Skeleton,
   buttonClass,
   cx,
 } from "@/app/components/ui";
@@ -94,6 +91,10 @@ export default function VerifyPage() {
 
   const [calculatedPayloadHash, setCalculatedPayloadHash] =
     useState("");
+
+  /* When the last verification finished (display only) */
+  const [checkedAt, setCheckedAt] =
+    useState<Date | null>(null);
 
   /* Object URL of the downloaded evidence image (display only) */
   const [evidenceUrl, setEvidenceUrl] =
@@ -430,6 +431,7 @@ export default function VerifyPage() {
       setOverallVerified(false);
 
     } finally {
+      setCheckedAt(new Date());
       setVerifying(false);
     }
   }
@@ -478,314 +480,367 @@ export default function VerifyPage() {
         ? false
         : null;
 
+  const passed = [imageVerified, signatureVerified, payloadHashVerified].filter((v) => v === true).length;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
-        eyebrow="Record verification"
-        title="Verify digital record"
+        title="Verify record"
         description="Recalculate the evidence image hash and check the Ed25519 signature of the stored record payload."
       />
 
-      {/* Search */}
-      <Panel bodyClassName="p-5">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            verifyRecord();
-          }}
-        >
-          <label htmlFor="recordId" className="block text-[13px] font-medium text-ink">
-            Record ID
-          </label>
+      {/* Lookup */}
+      <form
+        className="rounded-md border border-line bg-white p-5 shadow-card"
+        onSubmit={(event) => {
+          event.preventDefault();
+          verifyRecord();
+        }}
+      >
+        <label htmlFor="recordId" className="block text-[15px] font-semibold text-ink">
+          Record number
+        </label>
 
-          <div className="mt-2 flex flex-col gap-2.5 sm:flex-row">
-            <div className="relative min-w-0 flex-1">
-              <Search
-                size={16}
-                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-subtle"
-              />
-              <input
-                id="recordId"
-                type="text"
-                value={recordId}
-                onChange={(e) => setRecordId(e.target.value)}
-                placeholder="e.g. NLC-1764421873000"
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={inputError || undefined}
-                aria-describedby="recordId-help"
-                className={cx(
-                  "h-11 w-full rounded-md border bg-white pl-10 pr-3 font-mono text-sm text-ink outline-none transition placeholder:font-sans placeholder:text-subtle focus:ring-3",
-                  inputError
-                    ? "border-danger focus:ring-danger/10"
-                    : "border-line focus:border-primary focus:ring-primary/10"
-                )}
-              />
-            </div>
-
-            <Button type="submit" variant="primary" size="lg" disabled={verifying}>
-              {verifying ? (
-                <Loader2 size={15} className="animate-spin" />
-              ) : (
-                <ShieldCheck size={15} />
+        <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row">
+          <div className="relative min-w-0 flex-1">
+            <Search
+              size={18}
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-subtle"
+            />
+            <input
+              id="recordId"
+              type="text"
+              value={recordId}
+              onChange={(e) => setRecordId(e.target.value)}
+              placeholder="e.g. NLC-1764421873000"
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={inputError || undefined}
+              aria-describedby="recordId-help"
+              className={cx(
+                "h-12 w-full rounded-[5px] border bg-white pl-11 pr-3 font-mono text-base text-ink outline-none transition placeholder:font-sans placeholder:text-[15px] placeholder:text-subtle focus:ring-3",
+                inputError
+                  ? "border-danger focus:ring-danger/15"
+                  : "border-line-strong hover:border-navy-300 focus:border-primary focus:ring-primary/15"
               )}
-              {verifying ? "Verifying…" : "Verify record"}
-            </Button>
+            />
           </div>
 
-          <p
-            id="recordId-help"
-            className={cx("mt-2 text-xs", inputError ? "text-danger" : "text-muted")}
-          >
-            {inputError
-              ? message
-              : "Enter the record identifier printed on the digital record, or open a record from Test Records."}
-          </p>
-        </form>
-      </Panel>
-
-      {/* Idle: explanation */}
-      {status === "idle" && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <Explainer
-            icon={Fingerprint}
-            title="Image integrity"
-            text="The stored evidence image is downloaded and its SHA-256 hash is compared with the hash recorded at capture."
-          />
-          <Explainer
-            icon={KeyRound}
-            title="Digital signature"
-            text="The exact signed payload is checked against its Ed25519 signature by the NarcoLens backend."
-          />
-          <Explainer
-            icon={ClipboardList}
-            title="Payload hash"
-            text="The backend recalculates the payload hash and compares it with the hash stored with the record."
-          />
+          <Button type="submit" variant="dark" size="lg" disabled={verifying} className="h-12 sm:min-w-[170px]">
+            {verifying ? <Loader2 size={17} className="animate-spin" /> : <ShieldCheck size={17} />}
+            {verifying ? "Verifying…" : "Verify record"}
+          </Button>
         </div>
+
+        <p id="recordId-help" className={cx("mt-2 text-[13px]", inputError ? "text-danger" : "text-muted")}>
+          {inputError
+            ? message
+            : "The record number is printed on the digital record. You can also open a record from Test records."}
+        </p>
+      </form>
+
+      {/* Idle: procedure */}
+      {status === "idle" && (
+        <section aria-label="Verification procedure" className="rounded-md border border-line bg-white shadow-card">
+          <h2 className="border-b border-line-soft px-6 py-4 text-[15px] font-semibold text-ink">
+            What is checked
+          </h2>
+          <ol className="grid divide-y divide-line-soft md:grid-cols-3 md:divide-x md:divide-y-0">
+            <Procedure
+              number={1}
+              icon={Fingerprint}
+              title="Image integrity"
+              text="The stored evidence image is downloaded and its SHA-256 hash is compared with the hash recorded at capture."
+            />
+            <Procedure
+              number={2}
+              icon={KeyRound}
+              title="Digital signature"
+              text="The exact signed payload is checked against its Ed25519 signature by the NarcoLens backend."
+            />
+            <Procedure
+              number={3}
+              icon={ClipboardList}
+              title="Payload hash"
+              text="The backend recalculates the payload hash and compares it with the hash stored with the record."
+            />
+          </ol>
+        </section>
       )}
 
       {/* Verifying */}
       {status === "verifying" && (
-        <Panel bodyClassName="p-5" className="animate-fade-in">
-          <div className="flex items-center gap-4" aria-live="polite">
-            <span className="flex h-11 w-11 items-center justify-center rounded-md bg-primary-soft text-primary">
-              <Loader2 size={20} className="animate-spin" />
+        <article aria-live="polite" className="overflow-hidden rounded-md border border-line bg-white shadow-sheet">
+          <div className="h-1.5 bg-navy-300" />
+          <div className="px-6 py-6 sm:px-8">
+            <p className="text-[13px] text-muted">Integrity verification report</p>
+            <p className="mt-1 font-mono text-[22px] font-medium text-ink">{recordId.trim() || "—"}</p>
+            <span className="mt-4 block h-1 overflow-hidden rounded-full bg-surface-3">
+              <span className="block h-full w-2/5 animate-indeterminate rounded-full bg-primary" />
             </span>
-            <div className="flex-1 space-y-2">
-              <p className="text-sm font-semibold text-ink">Running integrity checks…</p>
-              <Skeleton className="h-3 w-2/3" />
-            </div>
           </div>
-        </Panel>
+          <ul className="divide-y divide-line-soft border-t border-line-soft">
+            {["Image integrity", "Digital signature", "Payload hash"].map((label) => (
+              <li key={label} className="flex items-center gap-3 px-6 py-4 sm:px-8">
+                <Loader2 size={18} className="animate-spin text-subtle" />
+                <span className="flex-1 text-sm font-semibold text-ink">{label}</span>
+                <span className="text-[13px] text-muted">Checking</span>
+              </li>
+            ))}
+          </ul>
+        </article>
       )}
 
       {/* Invalid / not found */}
       {status === "invalid" && (
-        <StatusBanner
-          tone="invalid"
-          icon={FileQuestion}
-          label="Invalid record"
-          title={
-            message === "No record was found with this Record ID."
-              ? "No record matches this ID"
-              : "Record could not be retrieved"
-          }
-          text={message}
-          recordId={recordId.trim()}
-        />
+        <article aria-live="polite" className="animate-fade-in overflow-hidden rounded-md border border-line bg-white shadow-sheet">
+          <div className="h-1.5 bg-navy-700" />
+          <div className="grid gap-6 px-6 py-6 sm:px-8 md:grid-cols-[1fr_auto] md:items-center">
+            <div className="min-w-0">
+              <p className="text-[13px] text-muted">Integrity verification report</p>
+              <p className="mt-1 break-all font-mono text-[22px] font-medium text-ink">{recordId.trim()}</p>
+              <p className="mt-2 text-sm text-ink-2">{message}</p>
+            </div>
+            <Verdict
+              tone="invalid"
+              icon={FileQuestion}
+              title={message === "No record was found with this Record ID." ? "No record found" : "Not retrievable"}
+              detail="Nothing was verified"
+            />
+          </div>
+          <div className="border-t border-line-soft bg-surface-2 px-6 py-3.5 sm:px-8">
+            <Link href="/test-records" className={buttonClass({ size: "sm" })}>
+              Browse test records
+            </Link>
+          </div>
+        </article>
       )}
 
-      {/* Result */}
+      {/* Report */}
       {record && !verifying && (
-        <>
-          {status === "verified" ? (
-            <StatusBanner
-              tone="verified"
-              icon={ShieldCheck}
-              label="Verified"
-              title="Record integrity verified"
-              text={message}
-              recordId={record.record_id}
-            />
-          ) : (
-            <StatusBanner
-              tone="failed"
-              icon={ShieldX}
-              label="Unverified"
-              title="Record integrity could not be confirmed"
-              text={message}
-              recordId={record.record_id}
-            />
+        <article
+          aria-live="polite"
+          aria-label={`Integrity verification report for ${record.record_id}`}
+          className="animate-fade-in overflow-hidden rounded-md border border-line bg-white shadow-sheet"
+        >
+          <div className={cx("h-1.5", status === "verified" ? "bg-success-mark" : "bg-danger-mark")} />
+
+          {/* Report header */}
+          <header className="grid gap-6 px-6 py-6 sm:px-8 md:grid-cols-[1fr_auto] md:items-center">
+            <div className="min-w-0">
+              <p className="text-[13px] text-muted">Integrity verification report</p>
+              <p className="mt-1 break-all font-mono text-[24px] font-medium leading-tight text-ink">
+                {record.record_id}
+              </p>
+              <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
+                <div className="flex gap-1.5">
+                  <dt className="text-muted">Case</dt>
+                  <dd className="font-mono font-medium text-ink">{record.case_id || "—"}</dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt className="text-muted">Checked</dt>
+                  <dd className="font-medium text-ink">
+                    {checkedAt
+                      ? checkedAt.toLocaleString([], {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          second: "2-digit",
+                        })
+                      : "—"}
+                  </dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt className="text-muted">Methods</dt>
+                  <dd className="font-medium text-ink">SHA-256, Ed25519</dd>
+                </div>
+              </dl>
+            </div>
+
+            {status === "verified" ? (
+              <Verdict tone="verified" icon={ShieldCheck} title="Verified" detail={`${passed} of 3 checks passed`} />
+            ) : (
+              <Verdict tone="failed" icon={ShieldX} title="Not verified" detail={`${passed} of 3 checks passed`} />
+            )}
+          </header>
+
+          {message && (
+            <p
+              className={cx(
+                "border-y px-6 py-3 text-[13px] sm:px-8",
+                status === "verified"
+                  ? "border-success-line bg-success-soft text-ink-2"
+                  : "border-danger-line bg-danger-soft text-ink-2"
+              )}
+            >
+              {message}
+            </p>
           )}
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <div className="space-y-6 lg:col-span-8">
-              {/* Checks */}
-              <Panel title="Integrity checks" bodyClassName="divide-y divide-line">
-                <CheckRow
-                  label="Image integrity"
-                  detail="SHA-256 of stored image matches recorded hash"
-                  verified={imageVerified}
-                />
-                <CheckRow
-                  label="Digital signature"
-                  detail="Ed25519 signature over the stored payload"
-                  verified={signatureVerified}
-                />
-                <CheckRow
-                  label="Payload hash"
-                  detail="Recalculated payload hash matches stored hash"
-                  verified={payloadHashVerified}
-                />
-              </Panel>
+          {/* Checks */}
+          <section className="px-6 py-6 sm:px-8">
+            <h2 className="text-[15px] font-semibold text-ink">Checks</h2>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[560px] text-left">
+                <thead>
+                  <tr className="border-b border-line text-xs font-semibold text-muted">
+                    <th scope="col" className="w-10 pb-2" />
+                    <th scope="col" className="pb-2">Check</th>
+                    <th scope="col" className="pb-2">Compared</th>
+                    <th scope="col" className="pb-2 text-right">Result</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line-soft">
+                  <CheckRow
+                    label="Image integrity"
+                    detail="SHA-256 of the stored image against the recorded hash"
+                    verified={imageVerified}
+                  />
+                  <CheckRow
+                    label="Digital signature"
+                    detail="Ed25519 signature over the stored payload"
+                    verified={signatureVerified}
+                  />
+                  <CheckRow
+                    label="Payload hash"
+                    detail="Recalculated payload hash against the stored hash"
+                    verified={payloadHashVerified}
+                  />
+                </tbody>
+              </table>
+            </div>
+          </section>
 
-              {/* Image integrity */}
-              <Panel
-                title="Image integrity check"
-                description="SHA-256 comparison between the recorded hash and the currently stored image."
-                actions={<CheckPill verified={imageVerified} />}
-                bodyClassName="space-y-4 p-5"
-              >
-                <HashBlock
-                  label="Stored SHA-256"
-                  value={record.image_hash}
-                  placeholder="No stored hash"
-                />
-                <HashBlock
-                  label="Recalculated SHA-256"
-                  value={calculatedHash}
-                  placeholder="Not calculated"
-                  state={
-                    calculatedHash
-                      ? imageVerified
-                        ? "match"
-                        : "mismatch"
-                      : null
-                  }
-                />
-              </Panel>
+          <div className="grid border-t border-line-soft lg:grid-cols-12">
+            {/* Technical detail */}
+            <div className="min-w-0 divide-y divide-line-soft lg:col-span-8">
+              <section className="px-6 py-6 sm:px-8">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-[15px] font-semibold text-ink">Image integrity</h2>
+                  <CheckPill verified={imageVerified} />
+                </div>
+                <p className="mt-1 text-[13px] text-muted">
+                  SHA-256 of the image currently in storage, compared with the hash recorded at capture.
+                </p>
+                <div className="mt-4 space-y-4">
+                  <HashBlock label="Recorded SHA-256" value={record.image_hash} placeholder="No stored hash" />
+                  <HashBlock
+                    label="Recalculated SHA-256"
+                    value={calculatedHash}
+                    placeholder="Not calculated"
+                    state={calculatedHash ? (imageVerified ? "match" : "mismatch") : null}
+                  />
+                </div>
+              </section>
 
-              {/* Digital signature */}
-              <Panel
-                title="Digital signature verification"
-                description="Verification of the exact signed record payload using the NarcoLens signing key."
-                actions={<CheckPill verified={signatureState} />}
-                bodyClassName="space-y-4 p-5"
-              >
-                <dl className="grid grid-cols-1 gap-4 rounded-md border border-line bg-surface-2 px-4 py-3 sm:grid-cols-2">
+              <section className="px-6 py-6 sm:px-8">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-[15px] font-semibold text-ink">Digital signature</h2>
+                  <CheckPill verified={signatureState} />
+                </div>
+                <p className="mt-1 text-[13px] text-muted">
+                  Verification of the exact signed payload with the NarcoLens public key.
+                </p>
+
+                <dl className="mt-4 grid gap-4 sm:grid-cols-2">
                   <div>
-                    <dt className="text-[11px] font-medium text-muted">Algorithm</dt>
-                    <dd className="mt-0.5 text-[13px] font-medium text-ink">
-                      {record.signature_algorithm || "—"}
-                    </dd>
+                    <dt className="text-xs text-muted">Algorithm</dt>
+                    <dd className="mt-0.5 text-sm font-semibold text-ink">{record.signature_algorithm || "—"}</dd>
                   </div>
                   <div className="min-w-0">
-                    <dt className="text-[11px] font-medium text-muted">Signing key ID</dt>
-                    <dd className="mt-0.5 break-all font-mono text-xs font-medium text-ink">
-                      {record.signing_key_id || "—"}
-                    </dd>
+                    <dt className="text-xs text-muted">Signing key</dt>
+                    <dd className="mt-0.5 break-all font-mono text-[13px] text-ink">{record.signing_key_id || "—"}</dd>
                   </div>
                 </dl>
 
-                <HashBlock
-                  label="Stored record payload hash"
-                  value={record.record_payload_hash}
-                  placeholder="No stored payload hash"
-                />
-                <HashBlock
-                  label="Recalculated record payload hash"
-                  value={calculatedPayloadHash}
-                  placeholder="Not calculated"
-                  state={
-                    calculatedPayloadHash
-                      ? payloadHashVerified
-                        ? "match"
-                        : "mismatch"
-                      : null
-                  }
-                />
+                <div className="mt-4 space-y-4">
+                  <HashBlock
+                    label="Stored payload hash"
+                    value={record.record_payload_hash}
+                    placeholder="No stored payload hash"
+                  />
+                  <HashBlock
+                    label="Recalculated payload hash"
+                    value={calculatedPayloadHash}
+                    placeholder="Not calculated"
+                    state={calculatedPayloadHash ? (payloadHashVerified ? "match" : "mismatch") : null}
+                  />
+                </div>
 
                 {!record.record_payload && (
-                  <p className="text-xs leading-5 text-muted">
-                    This record was created before signed payloads were stored,
-                    so its digital signature cannot be verified.
+                  <p className="mt-4 text-[13px] leading-5 text-muted">
+                    This record was created before signed payloads were stored, so its
+                    signature cannot be verified.
                   </p>
                 )}
-              </Panel>
+              </section>
             </div>
 
-            {/* Metadata column */}
-            <div className="space-y-6 lg:col-span-4">
-              <Panel
-                title="Record metadata"
-                actions={<ResultBadge result={record.result} />}
-                bodyClassName="px-5 py-2"
-              >
-                <dl className="divide-y divide-line">
-                  <DataRow label="Record ID" value={record.record_id} mono />
-                  <DataRow label="Case ID" value={record.case_id || "—"} mono />
+            {/* Record metadata */}
+            <aside className="min-w-0 border-t border-line-soft bg-surface-2 lg:col-span-4 lg:border-l lg:border-t-0">
+              <section className="px-6 py-6">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-[15px] font-semibold text-ink">Record</h2>
+                  <ResultBadge result={record.result} />
+                </div>
+                <dl className="mt-2 divide-y divide-line">
                   <DataRow label="Test kit" value={record.test_kit || "—"} />
-                  <DataRow label="Reagent" value={record.reagent || "—"} />
+                  <DataRow label="Method" value={record.reagent || "—"} />
                   <DataRow
                     label="Profile"
                     mono
-                    value={
-                      record.profile_id
-                        ? `${record.profile_id} v${record.profile_version || "—"}`
-                        : "—"
-                    }
+                    value={record.profile_id ? `${record.profile_id} v${record.profile_version || "—"}` : "—"}
                   />
                   <DataRow label="Result" value={record.result || "—"} />
                   <DataRow label="Confidence" value={formatConfidence(record.confidence)} />
                   <DataRow label="Operator" value={record.operator_id || "—"} mono />
-                  <DataRow label="Tested at" value={formatDate(record.tested_at)} />
+                  <DataRow label="Tested" value={formatDate(record.tested_at)} />
+                  <DataRow label="Stored status" value={record.verification_status || "—"} />
                   <DataRow
-                    label="Stored status"
-                    value={record.verification_status || "—"}
+                    label="Location"
+                    mono
+                    value={
+                      record.latitude != null && record.longitude != null
+                        ? `${record.latitude.toFixed(6)}, ${record.longitude.toFixed(6)}`
+                        : "Not recorded"
+                    }
                   />
                 </dl>
-              </Panel>
+              </section>
 
-              <Panel title="Test location" bodyClassName="p-5">
-                {record.latitude != null && record.longitude != null ? (
-                  <div className="flex items-center gap-2 rounded-md bg-surface-2 px-3 py-2.5">
-                    <MapPin size={14} className="shrink-0 text-primary" />
-                    <span className="font-mono text-xs text-ink">
-                      {record.latitude.toFixed(6)}, {record.longitude.toFixed(6)}
-                    </span>
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted">No GPS coordinates stored.</p>
-                )}
-              </Panel>
-
-              <Panel title="Evidence image" bodyClassName="p-4">
-                {evidenceUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={evidenceUrl}
-                    alt={`Evidence image for ${record.record_id}`}
-                    className="max-h-[320px] w-full animate-fade-in rounded-md bg-navy-950 object-contain ring-1 ring-navy-800"
-                  />
-                ) : (
-                  <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-md bg-surface-2 text-xs text-muted">
-                    <ImageOff size={18} />
-                    Image not available
-                  </div>
-                )}
-              </Panel>
-            </div>
+              <section className="border-t border-line px-6 py-6">
+                <h2 className="text-[15px] font-semibold text-ink">Evidence image</h2>
+                <figure className="mt-3">
+                  {evidenceUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={evidenceUrl}
+                      alt={`Evidence image for ${record.record_id}`}
+                      className="max-h-[300px] w-full animate-fade-in rounded-[4px] border border-line bg-navy-950 object-contain"
+                    />
+                  ) : (
+                    <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-[4px] border border-line bg-white text-[13px] text-muted">
+                      <ImageOff size={20} />
+                      Image not available
+                    </div>
+                  )}
+                  <figcaption className="mt-2 text-xs text-muted">
+                    Image as currently held in storage.
+                  </figcaption>
+                </figure>
+              </section>
+            </aside>
           </div>
-        </>
+        </article>
       )}
 
       <Notice title="Integrity note.">
-        SHA-256 verification confirms that the stored image matches its
-        recorded hash. Ed25519 verification confirms that the exact stored
-        record payload has not been altered since it was signed. These
-        integrity checks do not certify the underlying field-test result or
-        replace confirmatory laboratory analysis.
+        SHA-256 verification confirms that the stored image matches its recorded
+        hash. Ed25519 verification confirms that the stored record payload has
+        not been altered since it was signed. Neither check certifies the
+        field-test result or replaces confirmatory laboratory analysis.
       </Notice>
     </div>
   );
@@ -797,85 +852,35 @@ export default function VerifyPage() {
  * ------------------------------------------------------
  */
 
-const BANNER_TONES = {
-  verified: {
-    box: "border-success-line bg-success-soft",
-    icon: "bg-success text-white",
-    label: "bg-white text-success border-success-line",
-    title: "text-[#05603A]",
-  },
-  failed: {
-    box: "border-danger-line bg-danger-soft",
-    icon: "bg-danger text-white",
-    label: "bg-white text-danger border-danger-line",
-    title: "text-[#912018]",
-  },
-  invalid: {
-    box: "border-line-strong bg-white",
-    icon: "bg-navy-800 text-white",
-    label: "bg-surface-2 text-ink-2 border-line",
-    title: "text-ink",
-  },
+const VERDICT_TONES = {
+  verified: { box: "border-success-mark text-success", icon: "bg-success-mark" },
+  failed: { box: "border-danger-mark text-danger", icon: "bg-danger-mark" },
+  invalid: { box: "border-navy-700 text-ink", icon: "bg-navy-700" },
 } as const;
 
-function StatusBanner({
+function Verdict({
   tone,
   icon: Icon,
-  label,
   title,
-  text,
-  recordId,
+  detail,
 }: {
-  tone: keyof typeof BANNER_TONES;
+  tone: keyof typeof VERDICT_TONES;
   icon: LucideIcon;
-  label: string;
   title: string;
-  text: string;
-  recordId: string;
+  detail: string;
 }) {
-  const style = BANNER_TONES[tone];
+  const style = VERDICT_TONES[tone];
 
   return (
-    <section
-      aria-live="polite"
-      className={cx(
-        "flex animate-pop-in flex-col gap-4 rounded-lg border p-5 shadow-card sm:flex-row sm:items-center",
-        style.box
-      )}
-    >
-      <span
-        className={cx(
-          "flex h-12 w-12 shrink-0 items-center justify-center rounded-lg",
-          style.icon
-        )}
-      >
-        <Icon size={24} />
+    <div className={cx("flex animate-pop-in items-center gap-4 rounded-md border-2 bg-white px-5 py-4 md:min-w-[250px]", style.box)}>
+      <span className={cx("flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white", style.icon)}>
+        <Icon size={22} />
       </span>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className={cx("text-base font-semibold", style.title)}>{title}</h2>
-          <span
-            className={cx(
-              "rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em]",
-              style.label
-            )}
-          >
-            {label}
-          </span>
-        </div>
-        {recordId && (
-          <p className="mt-1 break-all font-mono text-[13px] text-ink">{recordId}</p>
-        )}
-        {text && <p className="mt-1 text-xs leading-5 text-ink-2">{text}</p>}
+      <div>
+        <p className="text-xl font-bold leading-tight">{title}</p>
+        <p className="mt-0.5 text-[13px] font-medium text-muted">{detail}</p>
       </div>
-
-      {tone === "invalid" && (
-        <Link href="/test-records" className={buttonClass({ size: "sm" })}>
-          Browse records
-        </Link>
-      )}
-    </section>
+    </div>
   );
 }
 
@@ -889,22 +894,24 @@ function CheckRow({
   verified: boolean | null;
 }) {
   return (
-    <div className="flex items-center gap-3 px-5 py-3.5">
-      {verified === true ? (
-        <CheckCircle2 size={18} className="shrink-0 animate-pop-in text-success" />
-      ) : verified === false ? (
-        <XCircle size={18} className="shrink-0 animate-pop-in text-danger" />
-      ) : (
-        <Circle size={18} className="shrink-0 text-line-strong" />
-      )}
-
-      <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium text-ink">{label}</p>
-        <p className="text-xs text-muted">{detail}</p>
-      </div>
-
-      <CheckPill verified={verified} />
-    </div>
+    <tr>
+      <td className="py-3.5">
+        {verified === true ? (
+          <CheckCircle2 size={20} className="animate-pop-in text-success-mark" />
+        ) : verified === false ? (
+          <XCircle size={20} className="animate-pop-in text-danger-mark" />
+        ) : (
+          <Circle size={20} className="text-line-strong" />
+        )}
+      </td>
+      <th scope="row" className="py-3.5 pr-4 text-sm font-semibold text-ink">
+        {label}
+      </th>
+      <td className="py-3.5 pr-4 text-[13px] text-muted">{detail}</td>
+      <td className="py-3.5 text-right">
+        <CheckPill verified={verified} />
+      </td>
+    </tr>
   );
 }
 
@@ -912,33 +919,38 @@ function CheckPill({ verified }: { verified: boolean | null }) {
   return (
     <span
       className={cx(
-        "inline-flex h-6 shrink-0 items-center rounded-md border px-2 text-[11px] font-medium",
+        "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-[4px] border px-2 text-xs font-semibold transition-colors duration-300",
         verified === true && "border-success-line bg-success-soft text-success",
         verified === false && "border-danger-line bg-danger-soft text-danger",
         verified === null && "border-line bg-surface-2 text-muted"
       )}
     >
-      {verified === true ? "Verified" : verified === false ? "Failed" : "Pending"}
+      {verified === true ? "Passed" : verified === false ? "Failed" : "Not run"}
     </span>
   );
 }
 
-function Explainer({
+function Procedure({
+  number,
   icon: Icon,
   title,
   text,
 }: {
+  number: number;
   icon: LucideIcon;
   title: string;
   text: string;
 }) {
   return (
-    <div className="rounded-lg border border-line bg-white p-5 shadow-card">
-      <span className="flex h-9 w-9 items-center justify-center rounded-md border border-line text-ink-2">
-        <Icon size={16} />
-      </span>
-      <p className="mt-3 text-[13px] font-semibold text-ink">{title}</p>
-      <p className="mt-1 text-xs leading-5 text-muted">{text}</p>
-    </div>
+    <li className="px-6 py-5">
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-navy-900 text-xs font-bold text-white">
+          {number}
+        </span>
+        <Icon size={17} className="text-subtle" />
+      </div>
+      <p className="mt-3 text-[15px] font-semibold text-ink">{title}</p>
+      <p className="mt-1 text-[13px] leading-5 text-muted">{text}</p>
+    </li>
   );
 }

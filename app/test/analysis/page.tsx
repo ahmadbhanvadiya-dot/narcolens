@@ -12,14 +12,15 @@ import {
   ScanSearch,
 } from "lucide-react";
 
-import WorkflowSteps from "@/app/components/WorkflowSteps";
+import { RESULT_RAIL, ResultBadge } from "@/app/components/badges";
+import WorkflowSteps, { CaseContextBar } from "@/app/components/WorkflowSteps";
 import {
   Alert,
   Button,
-  DataField,
+  DataRow,
+  Meter,
   Notice,
   PageHeader,
-  Panel,
   Skeleton,
   buttonClass,
   cx,
@@ -275,14 +276,13 @@ export default function AnalysisPage() {
   const kind = resultKind(result?.result);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
-        eyebrow="Step 3 of 4"
         title="Image analysis"
-        description="Analyse the captured field-test image against the selected colour profile."
+        description="Measure the captured image against the selected colour profile and review the preliminary result."
         actions={
           <Link href="/test/capture" className={buttonClass()}>
-            <ArrowLeft size={14} />
+            <ArrowLeft size={16} />
             Back to capture
           </Link>
         }
@@ -290,152 +290,153 @@ export default function AnalysisPage() {
 
       <WorkflowSteps current={3} />
 
-      {/* Current test */}
       {metadata && (
-        <Panel bodyClassName="px-5 py-4">
-          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <DataField label="Case ID" value={metadata.caseId} mono />
-            <DataField label="Reagent" value={metadata.reagent} />
-            <DataField label="Profile" value={metadata.profileId} mono />
-            <DataField label="Version" value={metadata.profileVersion} mono />
-          </dl>
-        </Panel>
+        <CaseContextBar
+          fields={[
+            { label: "Case reference", value: metadata.caseId, mono: true },
+            { label: "Method", value: metadata.reagent },
+            { label: "Profile", value: metadata.profileId, mono: true },
+            { label: "Profile version", value: metadata.profileVersion, mono: true },
+          ]}
+        />
       )}
 
-      {error && <Alert tone="danger" title="Analysis unavailable">{error}</Alert>}
+      {error && (
+        <Alert tone="danger" title="Analysis could not be completed">
+          {error}
+        </Alert>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Image */}
-        <Panel
-          className="lg:col-span-7"
-          title="Captured image"
-          description="Image submitted to the analysis engine."
-          actions={
-            <span className="rounded-md border border-line bg-surface-2 px-2 py-1 font-mono text-[11px] text-ink-2">
-              {metadata?.profileId || "PROFILE"}
-            </span>
-          }
-          bodyClassName="p-4 sm:p-5"
-        >
-          <div className="relative flex min-h-[280px] items-center justify-center overflow-hidden rounded-md bg-navy-950 ring-1 ring-navy-800 sm:min-h-[380px]">
-            {image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={image}
-                alt="Captured field test"
-                className="max-h-[520px] w-full object-contain"
-              />
-            ) : (
-              <div className="flex flex-col items-center gap-2 text-[#7D8CA3]">
-                <ImageOff size={24} strokeWidth={1.5} />
-                <p className="text-xs">No captured image available.</p>
-              </div>
-            )}
+        {/* Specimen image */}
+        <section className="min-w-0 lg:col-span-5">
+          <div className="overflow-hidden rounded-md bg-navy-900 shadow-raised">
+            <div className="relative flex min-h-[260px] items-center justify-center bg-navy-950 sm:min-h-[340px]">
+              {image ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={image}
+                  alt="Captured field test"
+                  className="max-h-[480px] w-full object-contain"
+                />
+              ) : (
+                <div className="flex flex-col items-center gap-2 text-navy-300">
+                  <ImageOff size={26} strokeWidth={1.5} />
+                  <p className="text-[13px]">No captured image available.</p>
+                </div>
+              )}
 
-            {/* Scanning line while processing */}
-            {analyzing && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 top-0 animate-[scan_1.6s_ease-in-out_infinite] bg-gradient-to-b from-transparent via-primary/25 to-transparent"
-                style={{ height: "30%" }}
-              />
-            )}
+              {analyzing && (
+                <span className="absolute inset-x-0 bottom-0 h-1 overflow-hidden bg-white/10">
+                  <span className="block h-full w-2/5 animate-indeterminate bg-[#7EA2F0]" />
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 px-4 py-3 text-[13px]">
+              <span className="font-semibold text-white">Submitted image</span>
+              <span className="font-mono text-xs text-navy-300">
+                {analysis
+                  ? `${analysis.image.width} × ${analysis.image.height} px`
+                  : metadata
+                    ? `${metadata.profileId} v${metadata.profileVersion}`
+                    : ""}
+              </span>
+            </div>
           </div>
 
           {image ? (
             <Button
-              variant="primary"
+              variant={analysis ? "secondary" : "primary"}
               size="lg"
               onClick={runAnalysis}
               disabled={analyzing || !metadata}
               className="mt-4 w-full"
             >
               {analyzing ? (
-                <Loader2 size={15} className="animate-spin" />
+                <Loader2 size={16} className="animate-spin" />
               ) : analysis ? (
-                <RotateCcw size={15} />
+                <RotateCcw size={16} />
               ) : (
-                <Play size={15} />
+                <Play size={16} />
               )}
-              {analyzing
-                ? "Analysing…"
-                : analysis
-                  ? "Run analysis again"
-                  : "Run analysis"}
+              {analyzing ? "Analysing image…" : analysis ? "Run analysis again" : "Run analysis"}
             </Button>
           ) : (
-            <Link
-              href="/test/capture"
-              className={buttonClass({ size: "lg", className: "mt-4 w-full" })}
-            >
+            <Link href="/test/capture" className={buttonClass({ size: "lg", className: "mt-4 w-full" })}>
               Return to capture
             </Link>
           )}
-        </Panel>
+        </section>
 
-        {/* Results */}
-        <Panel
-          className="lg:col-span-5"
-          title="Analysis results"
-          description="Returned by the NarcoLens analysis engine."
-          bodyClassName="p-5"
+        {/* Report */}
+        <section
+          aria-live="polite"
+          className="min-w-0 rounded-md border border-line bg-white shadow-card lg:col-span-7"
         >
+          <header className="flex items-center justify-between gap-3 border-b border-line-soft px-6 py-4">
+            <div>
+              <h2 className="text-base font-semibold text-ink">Analysis report</h2>
+              <p className="text-[13px] text-muted">Returned by the NarcoLens analysis service</p>
+            </div>
+            {result && <ResultBadge result={result.result} />}
+          </header>
+
           {!analysis && !analyzing && (
-            <div className="rounded-md border border-dashed border-line-strong bg-surface-2 px-5 py-8 text-center">
-              <ScanSearch size={22} className="mx-auto text-subtle" />
-              <p className="mt-3 text-[13px] font-medium text-ink">
-                Ready for analysis
+            <div className="px-6 py-10">
+              <ScanSearch size={28} strokeWidth={1.5} className="text-subtle" />
+              <p className="mt-3 text-[15px] font-semibold text-ink">Ready for analysis</p>
+              <p className="mt-1 max-w-[52ch] text-[13px] leading-5 text-muted">
+                Run the analysis to measure the image. The following is sent to the
+                analysis service:
               </p>
-              <p className="mx-auto mt-1 max-w-xs text-xs leading-5 text-muted">
-                The image and the{" "}
-                <span className="font-medium text-ink-2">
-                  {metadata?.reagent || "selected test profile"}
-                </span>{" "}
-                profile will be sent to the analysis engine.
-              </p>
+              <dl className="mt-4 max-w-sm divide-y divide-line-soft border-y border-line-soft">
+                <DataRow label="Image" value={image ? "Captured image" : "Missing"} />
+                <DataRow label="Method" value={metadata?.reagent ?? "—"} />
+                <DataRow
+                  label="Profile"
+                  mono
+                  value={metadata ? `${metadata.profileId} v${metadata.profileVersion}` : "—"}
+                />
+              </dl>
             </div>
           )}
 
           {analyzing && (
-            <div className="space-y-4" aria-live="polite">
-              <div className="flex items-center gap-3 rounded-md border border-primary-line bg-primary-soft px-4 py-3">
-                <Loader2 size={16} className="animate-spin text-primary" />
-                <div>
-                  <p className="text-[13px] font-medium text-[#1E3A8A]">
-                    Running profile-aware analysis
-                  </p>
-                  <p className="text-xs text-ink-2">
-                    Processing the image against the selected profile.
-                  </p>
-                </div>
+            <div className="space-y-5 px-6 py-6">
+              <div>
+                <p className="text-[15px] font-semibold text-ink">Processing image</p>
+                <p className="text-[13px] text-muted">
+                  Measuring colour against {metadata?.profileId} v{metadata?.profileVersion}.
+                </p>
+                <span className="mt-3 block h-1 overflow-hidden rounded-full bg-surface-3">
+                  <span className="block h-full w-2/5 animate-indeterminate rounded-full bg-primary" />
+                </span>
               </div>
               <Skeleton className="h-24 w-full" />
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-4 gap-3">
+                <Skeleton className="h-14" />
                 <Skeleton className="h-14" />
                 <Skeleton className="h-14" />
                 <Skeleton className="h-14" />
               </div>
-              <Skeleton className="h-20 w-full" />
+              <Skeleton className="h-32 w-full" />
             </div>
           )}
 
           {result && (
-            <div className="animate-fade-in space-y-5">
+            <div className="animate-fade-in">
               {/* Preliminary result */}
-              <div
-                className={cx(
-                  "rounded-md border p-4",
-                  kind === "positive" && "border-danger-line bg-danger-soft",
-                  kind === "negative" && "border-success-line bg-success-soft",
-                  kind === "inconclusive" && "border-warning-line bg-warning-soft",
-                  kind === "unknown" && "border-line bg-surface-2"
-                )}
-              >
-                <p className="text-[11px] font-medium text-muted">Preliminary result</p>
-                <div className="mt-1 flex items-center justify-between gap-3">
+              <div className="grid gap-5 border-b border-line-soft px-6 py-6 sm:grid-cols-[1fr_auto]">
+                <div className="relative pl-4">
+                  <span
+                    aria-hidden="true"
+                    className={cx("absolute inset-y-0 left-0 w-1 rounded-full", RESULT_RAIL[kind])}
+                  />
+                  <p className="text-[13px] font-medium text-muted">Preliminary result</p>
                   <p
                     className={cx(
-                      "text-2xl font-semibold tracking-tight",
+                      "mt-0.5 text-[30px] font-bold leading-tight tracking-[-0.02em]",
                       kind === "positive" && "text-danger",
                       kind === "negative" && "text-success",
                       kind === "inconclusive" && "text-warning",
@@ -444,121 +445,127 @@ export default function AnalysisPage() {
                   >
                     {result.result}
                   </p>
-                  <span
-                    className="h-9 w-9 shrink-0 rounded-md border border-white shadow-card ring-1 ring-black/5"
-                    style={{ background: `rgb(${result.rgb.r}, ${result.rgb.g}, ${result.rgb.b})` }}
-                    title="Measured sample colour"
-                  />
+
+                  <div className="mt-4 max-w-sm">
+                    <div className="flex items-baseline justify-between text-[13px]">
+                      <span className="text-muted">Confidence</span>
+                      <span className="text-base font-bold tabular text-ink">
+                        {result.confidence.toFixed(2)}%
+                      </span>
+                    </div>
+                    <Meter value={result.confidence} className="mt-2 h-2" />
+                    <div className="mt-1 flex justify-between text-xs tabular text-subtle">
+                      <span>0</span>
+                      <span>50</span>
+                      <span>100</span>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between text-xs">
-                  <span className="text-muted">Confidence</span>
-                  <span className="font-semibold tabular-nums text-ink">
-                    {result.confidence.toFixed(2)}%
-                  </span>
-                </div>
-                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/80">
+                <figure className="flex items-center gap-3 sm:flex-col sm:items-end sm:text-right">
                   <span
-                    className="block h-full rounded-full bg-navy-800 transition-[width] duration-700 ease-out"
-                    style={{ width: `${Math.max(0, Math.min(100, result.confidence))}%` }}
+                    className="h-16 w-16 shrink-0 rounded-md border border-black/10 shadow-card"
+                    style={{ background: `rgb(${result.rgb.r}, ${result.rgb.g}, ${result.rgb.b})` }}
                   />
-                </div>
+                  <figcaption>
+                    <span className="block text-xs text-muted">Measured colour</span>
+                    <span className="block font-mono text-[12.5px] text-ink-2">
+                      rgb({result.rgb.r}, {result.rgb.g}, {result.rgb.b})
+                    </span>
+                  </figcaption>
+                </figure>
               </div>
 
               {/* Image quality */}
-              <MetricGroup title="Image quality">
-                <Metric label="Quality" value={result.quality} />
-                <Metric label="Brightness" value={String(result.brightness)} />
-                <Metric label="Contrast" value={String(result.contrast)} />
-                <Metric label="Sharpness" value={String(result.sharpness)} />
-              </MetricGroup>
-
-              {/* Colour measurements */}
-              <div>
-                <p className="mb-2 text-[11px] font-medium text-muted">Colour measurements</p>
-                <table className="w-full overflow-hidden rounded-md border border-line text-xs">
-                  <tbody className="divide-y divide-line">
-                    <ColourRow
-                      space="RGB"
-                      values={[
-                        ["R", String(result.rgb.r)],
-                        ["G", String(result.rgb.g)],
-                        ["B", String(result.rgb.b)],
-                      ]}
-                    />
-                    <ColourRow
-                      space="HSV"
-                      values={[
-                        ["H", `${result.hsv.h}°`],
-                        ["S", String(result.hsv.s)],
-                        ["V", String(result.hsv.v)],
-                      ]}
-                    />
-                    <ColourRow
-                      space="CIELAB"
-                      values={[
-                        ["L*", String(result.lab.l)],
-                        ["a*", String(result.lab.a)],
-                        ["b*", String(result.lab.b)],
-                      ]}
-                    />
-                    {result.reference_lab && (
-                      <ColourRow
-                        space="Reference"
-                        values={[
-                          ["L*", String(result.reference_lab.l)],
-                          ["a*", String(result.reference_lab.a)],
-                          ["b*", String(result.reference_lab.b)],
-                        ]}
-                      />
-                    )}
-                  </tbody>
-                </table>
+              <div className="border-b border-line-soft px-6 py-5">
+                <h3 className="text-sm font-semibold text-ink">Image quality</h3>
+                <dl className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-[5px] border border-line-soft bg-line-soft sm:grid-cols-4">
+                  <Metric label="Quality" value={result.quality} />
+                  <Metric label="Brightness" value={String(result.brightness)} />
+                  <Metric label="Contrast" value={String(result.contrast)} />
+                  <Metric label="Sharpness" value={String(result.sharpness)} />
+                </dl>
               </div>
 
-              {/* Calibration + Delta E */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-md border border-line p-3">
-                  <p className="text-[11px] font-medium text-muted">Reference calibration</p>
-                  <p
-                    className={cx(
-                      "mt-1.5 inline-flex items-center gap-1.5 text-[13px] font-semibold",
-                      result.calibration?.enabled ? "text-success" : "text-warning"
-                    )}
-                  >
-                    <span
-                      className={cx(
-                        "h-1.5 w-1.5 rounded-full",
-                        result.calibration?.enabled ? "bg-[#12B76A]" : "bg-[#F5A524]"
+              {/* Colour measurements */}
+              <div className="border-b border-line-soft px-6 py-5">
+                <h3 className="text-sm font-semibold text-ink">Colour measurements</h3>
+                <div className="mt-3 overflow-x-auto">
+                  <table className="w-full min-w-[420px] text-[13px]">
+                    <thead>
+                      <tr className="text-left text-xs text-muted">
+                        <th scope="col" className="pb-2 font-medium">Colour space</th>
+                        <th scope="col" className="pb-2 font-medium" colSpan={3}>Values</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line-soft border-t border-line-soft">
+                      <ColourRow space="RGB" values={[["R", String(result.rgb.r)], ["G", String(result.rgb.g)], ["B", String(result.rgb.b)]]} />
+                      <ColourRow space="HSV" values={[["H", `${result.hsv.h}°`], ["S", String(result.hsv.s)], ["V", String(result.hsv.v)]]} />
+                      <ColourRow space="CIELAB" values={[["L*", String(result.lab.l)], ["a*", String(result.lab.a)], ["b*", String(result.lab.b)]]} />
+                      {result.reference_lab && (
+                        <ColourRow
+                          space="Reference L*a*b*"
+                          values={[
+                            ["L*", String(result.reference_lab.l)],
+                            ["a*", String(result.reference_lab.a)],
+                            ["b*", String(result.reference_lab.b)],
+                          ]}
+                        />
                       )}
-                    />
-                    {result.calibration?.enabled ? "Active" : "Unavailable"}
-                  </p>
+                    </tbody>
+                  </table>
                 </div>
-                <div className="rounded-md border border-line p-3">
-                  <p className="text-[11px] font-medium text-muted">Colour difference · CIE76 ΔE</p>
-                  <p className="mt-1 text-lg font-semibold tabular-nums text-ink">
-                    {result.delta_e.toFixed(2)}
-                  </p>
-                </div>
+
+                <dl className="mt-4 grid grid-cols-2 gap-4">
+                  <div>
+                    <dt className="text-xs text-muted">Reference calibration</dt>
+                    <dd
+                      className={cx(
+                        "mt-1 inline-flex items-center gap-1.5 text-sm font-semibold",
+                        result.calibration?.enabled ? "text-success" : "text-warning"
+                      )}
+                    >
+                      <span
+                        className={cx(
+                          "h-2 w-2 rounded-full",
+                          result.calibration?.enabled ? "bg-success-mark" : "bg-warning-mark"
+                        )}
+                      />
+                      {result.calibration?.enabled ? "Active" : "Unavailable"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-muted">Colour difference (CIE76 ΔE)</dt>
+                    <dd className="mt-0.5 text-xl font-bold tabular text-ink">
+                      {result.delta_e.toFixed(2)}
+                    </dd>
+                  </div>
+                </dl>
               </div>
 
               {result.prototype_notice && (
-                <Alert tone="warning" title="Prototype notice">
-                  {result.prototype_notice}
-                </Alert>
+                <div className="border-b border-line-soft px-6 py-4">
+                  <Alert tone="warning" title="Prototype notice">
+                    {result.prototype_notice}
+                  </Alert>
+                </div>
               )}
 
-              <Link
-                href="/test/record"
-                className={buttonClass({ variant: "primary", size: "lg", className: "w-full" })}
-              >
-                Continue to digital record
-                <ArrowRight size={15} />
-              </Link>
+              <div className="flex flex-col gap-3 rounded-b-md bg-surface-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-[13px] text-muted">
+                  Next: hash, sign and store the digital record.
+                </p>
+                <Link
+                  href="/test/record"
+                  className={buttonClass({ variant: "primary", size: "lg" })}
+                >
+                  Create digital record
+                  <ArrowRight size={16} />
+                </Link>
+              </div>
             </div>
           )}
-        </Panel>
+        </section>
       </div>
 
       <Notice title="Presumptive analysis.">
@@ -575,30 +582,11 @@ export default function AnalysisPage() {
  * ------------------------------------------------------
  */
 
-function MetricGroup({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div>
-      <p className="mb-2 text-[11px] font-medium text-muted">{title}</p>
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line sm:grid-cols-4">
-        {children}
-      </dl>
-    </div>
-  );
-}
-
 function Metric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="bg-white px-3 py-2.5">
-      <dt className="text-[11px] text-muted">{label}</dt>
-      <dd className="mt-0.5 truncate text-[13px] font-semibold tabular-nums text-ink">
-        {value}
-      </dd>
+    <div className="bg-white px-3.5 py-3">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-0.5 truncate text-[15px] font-bold tabular text-ink">{value}</dd>
     </div>
   );
 }
@@ -612,12 +600,12 @@ function ColourRow({
 }) {
   return (
     <tr>
-      <th scope="row" className="w-24 bg-surface-2 px-3 py-2 text-left text-[11px] font-medium text-muted">
+      <th scope="row" className="py-2.5 pr-4 text-left font-semibold text-ink-2">
         {space}
       </th>
       {values.map(([label, value]) => (
-        <td key={label} className="px-3 py-2 tabular-nums">
-          <span className="mr-1.5 text-[11px] text-subtle">{label}</span>
+        <td key={label} className="py-2.5 pr-4 tabular">
+          <span className="mr-1.5 text-xs text-muted">{label}</span>
           <span className="font-mono font-medium text-ink">{value}</span>
         </td>
       ))}

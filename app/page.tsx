@@ -3,31 +3,34 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
-  ArrowRight,
   ArrowUpRight,
-  CheckCircle2,
   ClipboardList,
-  Fingerprint,
-  MapPin,
+  Database,
+  FileSignature,
   RefreshCw,
   ScanLine,
+  Server,
   ShieldCheck,
-  XCircle,
+  Timer,
   type LucideIcon,
 } from "lucide-react";
 
-import { IntegrityBadge, ResultBadge } from "@/app/components/badges";
+import { IntegrityBadge, RESULT_RAIL, ResultBadge } from "@/app/components/badges";
 import {
   ActivityChart,
-  OutcomeDonut,
+  CompositionBar,
+  MethodMatrix,
+  Sparkline,
   type ActivityDay,
+  type MethodRow,
 } from "@/app/components/charts";
 import {
   Alert,
   Button,
   EmptyState,
+  Meter,
   Notice,
+  PageHeader,
   Panel,
   Skeleton,
   buttonClass,
@@ -40,7 +43,7 @@ import {
   RESULT_LABEL,
   dayKey,
   fetchTestRecords,
-  formatDate,
+  formatConfidence,
   formatLocation,
   formatRelative,
   formatTime,
@@ -50,13 +53,27 @@ import {
   type ResultKind,
   type TestRecord,
 } from "@/lib/records";
+import { useServiceStatus } from "@/lib/service-status";
 
 type Range = 7 | 14 | 30 | 90;
 
 const RANGES: Range[] = [7, 14, 30, 90];
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 function emptyCounts(): Record<ResultKind, number> {
   return { negative: 0, positive: 0, inconclusive: 0, unknown: 0 };
+}
+
+function startOfDay(date: Date) {
+  const copy = new Date(date);
+  copy.setHours(0, 0, 0, 0);
+  return copy;
+}
+
+function share(part: number, whole: number) {
+  if (!whole) return "0%";
+  const value = (part / whole) * 100;
+  return `${value > 0 && value < 10 ? value.toFixed(1) : Math.round(value)}%`;
 }
 
 export default function Home() {
@@ -66,7 +83,7 @@ export default function Home() {
   const [error, setError] = useState("");
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [now, setNow] = useState<Date | null>(null);
-  const [range, setRange] = useState<Range>(14);
+  const [range, setRange] = useState<Range>(30);
 
   const loadDashboard = useCallback(async (manualRefresh = false) => {
     try {
@@ -99,108 +116,183 @@ export default function Home() {
     void loadDashboard();
   }, [loadDashboard]);
 
-  /* ---------------- Derived statistics ---------------- */
+  /* ---------------- Daily index ---------------- */
 
-  const stats = useMemo(() => {
-    const counts = emptyCounts();
-    const lastWeek = emptyCounts();
-    const weekAgo = (now?.getTime() ?? 0) - 7 * 24 * 60 * 60 * 1000;
-
-    let signed = 0;
-    let hashed = 0;
-    let storedVerified = 0;
-    let weekTotal = 0;
-
-    for (const record of records) {
-      const kind = resultKind(record.result);
-      counts[kind] += 1;
-
-      const date = recordDate(record);
-      if (date && new Date(date).getTime() >= weekAgo) {
-        lastWeek[kind] += 1;
-        weekTotal += 1;
-      }
-
-      if (isSigned(record)) signed += 1;
-      if (record.image_hash) hashed += 1;
-      if (record.verification_status?.toLowerCase() === "verified") {
-        storedVerified += 1;
-      }
-    }
-
-    return {
-      total: records.length,
-      counts,
-      lastWeek,
-      weekTotal,
-      signed,
-      hashed,
-      storedVerified,
-    };
-  }, [records, now]);
-
-  const activity = useMemo<ActivityDay[]>(() => {
-    const days: ActivityDay[] = [];
-    if (!now) return days;
-
-    const today = now;
-    const index = new Map<string, ActivityDay>();
-
-    for (let offset = range - 1; offset >= 0; offset -= 1) {
-      const date = new Date(today);
-      date.setHours(0, 0, 0, 0);
-      date.setDate(date.getDate() - offset);
-
-      const day: ActivityDay = {
-        key: dayKey(date),
-        label: date.toLocaleDateString([], { day: "numeric", month: "short" }),
-        longLabel: date.toLocaleDateString([], {
-          weekday: "short",
-          day: "numeric",
-          month: "short",
-        }),
-        counts: emptyCounts(),
-        total: 0,
-      };
-
-      days.push(day);
-      index.set(day.key, day);
-    }
+  /* Count of records per local calendar day and outcome */
+  const byDay = useMemo(() => {
+    const map = new Map<string, Record<ResultKind, number>>();
 
     for (const record of records) {
       const date = recordDate(record);
       if (!date) continue;
 
-      const day = index.get(dayKey(new Date(date)));
-      if (!day) continue;
-
-      day.counts[resultKind(record.result)] += 1;
-      day.total += 1;
+      const key = dayKey(new Date(date));
+      const counts = map.get(key) ?? emptyCounts();
+      counts[resultKind(record.result)] += 1;
+      map.set(key, counts);
     }
 
-    return days;
-  }, [records, range, now]);
+    return map;
+  }, [records]);
 
-  const rangeTotal = activity.reduce((sum, day) => sum + day.total, 0);
-  const recentRecords = records.slice(0, 6);
-  const timeline = records.slice(0, 6);
+  /* Daily series ending today, oldest first */
+  const series = useCallback(
+    (length: number) => {
+      if (!now) return [];
 
-  /* ---------------- Greeting ---------------- */
+      const today = startOfDay(now);
 
-  const greeting = now
-    ? now.getHours() < 12
-      ? "Good morning"
-      : now.getHours() < 17
-        ? "Good afternoon"
-        : "Good evening"
-    : "Welcome";
+      return Array.from({ length }, (_, i) => {
+        const date = new Date(today);
+        date.setDate(date.getDate() - (length - 1 - i));
+        const counts = byDay.get(dayKey(date)) ?? emptyCounts();
+
+        return {
+          date,
+          counts,
+          total: counts.negative + counts.positive + counts.inconclusive + counts.unknown,
+        };
+      });
+    },
+    [byDay, now]
+  );
+
+  /* ---------------- Overview statistics ---------------- */
+
+  const stats = useMemo(() => {
+    const counts = emptyCounts();
+    let signed = 0;
+    let storedVerified = 0;
+
+    for (const record of records) {
+      counts[resultKind(record.result)] += 1;
+      if (isSigned(record)) signed += 1;
+      if (record.verification_status?.toLowerCase() === "verified") storedVerified += 1;
+    }
+
+    const last14 = series(14);
+    const thisWeek = last14.slice(7);
+    const previousWeek = last14.slice(0, 7);
+
+    const weekCounts = emptyCounts();
+    for (const day of thisWeek) {
+      for (const kind of RESULT_KINDS) weekCounts[kind] += day.counts[kind];
+    }
+
+    return {
+      total: records.length,
+      counts,
+      signed,
+      storedVerified,
+      weekTotal: thisWeek.reduce((sum, d) => sum + d.total, 0),
+      previousWeekTotal: previousWeek.reduce((sum, d) => sum + d.total, 0),
+      weekCounts,
+      sparks: Object.fromEntries(
+        RESULT_KINDS.map((kind) => [kind, last14.map((d) => d.counts[kind])])
+      ) as Record<(typeof RESULT_KINDS)[number], number[]>,
+    };
+  }, [records, series]);
+
+  /* ---------------- Activity ---------------- */
+
+  const activity = useMemo(() => {
+    /* Six extra leading days so the first average is a full window */
+    const extended = series(range + 6);
+    const days: ActivityDay[] = extended.slice(6).map((day) => ({
+      key: dayKey(day.date),
+      label: day.date.toLocaleDateString([], { day: "numeric", month: "short" }),
+      longLabel: day.date.toLocaleDateString([], {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      }),
+      counts: day.counts,
+      total: day.total,
+    }));
+
+    const average = days.map((_, i) => {
+      const window = extended.slice(i, i + 7);
+      return window.reduce((sum, d) => sum + d.total, 0) / 7;
+    });
+
+    const total = days.reduce((sum, d) => sum + d.total, 0);
+    const positives = days.reduce((sum, d) => sum + d.counts.positive, 0);
+    const peak = days.reduce<ActivityDay | null>(
+      (best, day) => (day.total > (best?.total ?? 0) ? day : best),
+      null
+    );
+
+    return { days, average, total, positives, peak };
+  }, [series, range]);
+
+  /* ---------------- Outcomes by method ---------------- */
+
+  const methodRows = useMemo<MethodRow[]>(() => {
+    const map = new Map<string, MethodRow>();
+
+    for (const record of records) {
+      const profile = record.profile_id || "UNSPECIFIED";
+      const row =
+        map.get(profile) ??
+        {
+          method: record.reagent || record.test_kit || "Unspecified method",
+          profile: record.profile_id ? `${record.profile_id}` : "No profile",
+          counts: emptyCounts(),
+          total: 0,
+        };
+
+      row.counts[resultKind(record.result)] += 1;
+      row.total += 1;
+      map.set(profile, row);
+    }
+
+    return [...map.values()].sort((a, b) => b.total - a.total);
+  }, [records]);
+
+  /* ---------------- Evidence log ---------------- */
+
+  const logGroups = useMemo(() => {
+    const groups: { label: string; records: TestRecord[] }[] = [];
+    const today = now ? dayKey(now) : "";
+    const yesterday = now ? dayKey(new Date(now.getTime() - DAY_MS)) : "";
+
+    for (const record of records.slice(0, 8)) {
+      const date = recordDate(record);
+      const key = date ? dayKey(new Date(date)) : "unknown";
+      const label =
+        key === today
+          ? "Today"
+          : key === yesterday
+            ? "Yesterday"
+            : date
+              ? new Date(date).toLocaleDateString([], {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                })
+              : "Date unavailable";
+
+      const last = groups[groups.length - 1];
+      if (last?.label === label) {
+        last.records.push(record);
+      } else {
+        groups.push({ label, records: [record] });
+      }
+    }
+
+    return groups;
+  }, [records, now]);
+
+  const weekDelta = stats.weekTotal - stats.previousWeekTotal;
 
   return (
-    <div className="space-y-6">
-      {/* ===== A. Welcome ===== */}
-      <section className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-        <div className="min-w-0">
-          <p className="mb-1.5 text-xs font-medium text-primary">
+    <div className="space-y-8">
+      <PageHeader
+        title="Operations overview"
+        description={`Presumptive field-test activity, outcomes and record integrity for ${OPERATOR.unit}.`}
+        meta={
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted">
+            <span>
             {now
               ? now.toLocaleDateString([], {
                   weekday: "long",
@@ -209,52 +301,43 @@ export default function Home() {
                   year: "numeric",
                 })
               : " "}
-          </p>
-
-          <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-ink sm:text-2xl">
-            {greeting}, Operator {OPERATOR.id}
-          </h1>
-
-          <p className="mt-1.5 max-w-2xl text-sm leading-6 text-muted">
-            Overview of presumptive field-test activity, recorded outcomes and
-            record integrity for {OPERATOR.unit}.
-          </p>
-        </div>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Button
-            onClick={() => void loadDashboard(true)}
-            disabled={refreshing || loading}
-            aria-label="Refresh dashboard data"
-          >
-            <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
-            <span className="hidden sm:inline">
-              {refreshing ? "Refreshing" : "Refresh"}
             </span>
-          </Button>
-
-          <Link href="/verify" className={buttonClass()}>
-            <ShieldCheck size={15} />
-            Verify record
-          </Link>
-
-          <Link href="/test" className={buttonClass({ variant: "primary" })}>
-            <ScanLine size={15} />
-            Start new test
-          </Link>
-        </div>
-      </section>
+            {lastUpdated && !error && (
+              <span className="sm:border-l sm:border-line-strong sm:pl-4">
+                Records synced at {formatTime(lastUpdated.toISOString())}
+              </span>
+            )}
+          </p>
+        }
+        actions={
+          <>
+            <Button
+              onClick={() => void loadDashboard(true)}
+              disabled={refreshing || loading}
+              aria-label="Refresh dashboard data"
+              title="Refresh data"
+              className="w-9 px-0"
+            >
+              <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
+            </Button>
+            <Link href="/verify" className={buttonClass()}>
+              <ShieldCheck size={16} />
+              Verify record
+            </Link>
+            <Link href="/test" className={buttonClass({ variant: "primary" })}>
+              <ScanLine size={16} />
+              Start new test
+            </Link>
+          </>
+        }
+      />
 
       {error && (
         <Alert
           tone="danger"
-          title="Unable to load dashboard data"
+          title="Dashboard data could not be loaded"
           action={
-            <Button
-              size="sm"
-              onClick={() => void loadDashboard(true)}
-              disabled={refreshing}
-            >
+            <Button size="sm" onClick={() => void loadDashboard(true)} disabled={refreshing}>
               Try again
             </Button>
           }
@@ -263,69 +346,118 @@ export default function Home() {
         </Alert>
       )}
 
-      {/* ===== B. Statistics ===== */}
-      <section
-        aria-label="Summary statistics"
-        className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"
-      >
-        <StatCard
-          label="Total tests"
-          value={stats.total}
-          share={null}
-          weekCount={stats.weekTotal}
-          icon={ClipboardList}
-          tone="neutral"
-          href="/test-records"
-          loading={loading}
-        />
-        <StatCard
-          label="Negative results"
-          value={stats.counts.negative}
-          share={stats.total ? stats.counts.negative / stats.total : 0}
-          weekCount={stats.lastWeek.negative}
-          icon={CheckCircle2}
-          tone="negative"
-          href="/test-records?result=negative"
-          loading={loading}
-        />
-        <StatCard
-          label="Positive results"
-          value={stats.counts.positive}
-          share={stats.total ? stats.counts.positive / stats.total : 0}
-          weekCount={stats.lastWeek.positive}
-          icon={XCircle}
-          tone="positive"
-          href="/test-records?result=positive"
-          loading={loading}
-        />
-        <StatCard
-          label="Inconclusive results"
-          value={stats.counts.inconclusive}
-          share={stats.total ? stats.counts.inconclusive / stats.total : 0}
-          weekCount={stats.lastWeek.inconclusive}
-          icon={AlertTriangle}
-          tone="inconclusive"
-          href="/test-records?result=inconclusive"
-          loading={loading}
-        />
-      </section>
+      {/* ===== Overview + operational status ===== */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+        <section
+          aria-label="Records overview"
+          className="overflow-hidden rounded-md border border-line bg-white shadow-card xl:col-span-8"
+        >
+          <div className="grid gap-6 p-6 md:grid-cols-[minmax(0,240px)_1fr] md:items-end">
+            <div>
+              <p className="text-[13px] font-medium text-muted">Recorded tests</p>
+              {loading ? (
+                <Skeleton className="mt-2 h-14 w-28" />
+              ) : (
+                <p className="mt-1 text-[56px] font-bold leading-none tracking-[-0.04em] tabular text-ink">
+                  {stats.total.toLocaleString()}
+                </p>
+              )}
+              <p className="mt-3 text-[13px] text-muted">
+                {loading ? (
+                  " "
+                ) : (
+                  <>
+                    <span className="font-semibold text-ink">+{stats.weekTotal}</span> in the last
+                    7 days
+                    <span
+                      className={cx(
+                        "ml-2 font-semibold",
+                        weekDelta > 0 ? "text-success" : weekDelta < 0 ? "text-danger" : "text-muted"
+                      )}
+                    >
+                      {weekDelta > 0 ? "▲" : weekDelta < 0 ? "▼" : "–"} {Math.abs(weekDelta)} vs prior week
+                    </span>
+                  </>
+                )}
+              </p>
+            </div>
 
-      {/* ===== C. Analytics ===== */}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+            <div className="min-w-0">
+              <div className="mb-2.5 flex items-baseline justify-between text-[13px]">
+                <span className="font-medium text-ink-2">Outcome composition</span>
+                <span className="text-muted">All records</span>
+              </div>
+              {loading ? <Skeleton className="h-3 w-full" /> : <CompositionBar counts={stats.counts} total={stats.total} />}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 border-t border-line-soft sm:grid-cols-3">
+            {RESULT_KINDS.map((kind, i) => (
+              <div
+                key={kind}
+                className={cx(
+                  "px-6 py-5",
+                  i > 0 && "border-t border-line-soft sm:border-l sm:border-t-0"
+                )}
+              >
+                <Link
+                  href={`/test-records?result=${kind}`}
+                  className="group flex items-center justify-between gap-2 text-[13px] font-semibold text-ink-2 hover:text-primary"
+                >
+                  <span className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: RESULT_COLOR[kind] }} />
+                    {RESULT_LABEL[kind]}
+                  </span>
+                  <ArrowUpRight size={15} className="text-subtle transition-colors group-hover:text-primary" />
+                </Link>
+
+                {loading ? (
+                  <>
+                    <Skeleton className="mt-3 h-7 w-16" />
+                    <Skeleton className="mt-3 h-8 w-full" />
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-2 flex items-baseline gap-2">
+                      <span className="text-[28px] font-bold leading-none tracking-[-0.02em] tabular text-ink">
+                        {stats.counts[kind]}
+                      </span>
+                      <span className="text-[13px] font-medium tabular text-muted">
+                        {share(stats.counts[kind], stats.total)}
+                      </span>
+                    </p>
+                    <Sparkline values={stats.sparks[kind]} color={RESULT_COLOR[kind]} className="mt-3" />
+                    <p className="mt-1.5 flex justify-between text-xs text-muted">
+                      <span>Last 14 days</span>
+                      <span className="tabular">+{stats.weekCounts[kind]} this week</span>
+                    </p>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <OperationalStatus
+          className="xl:col-span-4"
+          loading={loading}
+          error={Boolean(error)}
+          lastUpdated={lastUpdated}
+          total={stats.total}
+          signed={stats.signed}
+          storedVerified={stats.storedVerified}
+          latest={records[0] ?? null}
+        />
+      </div>
+
+      {/* ===== Analytics ===== */}
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
         <Panel
-          className="xl:col-span-8"
+          className="xl:col-span-7"
           title="Test activity"
-          description={
-            loading
-              ? "Daily tests recorded"
-              : `${rangeTotal} ${rangeTotal === 1 ? "test" : "tests"} in the last ${range} days`
-          }
+          description="Daily tests by outcome, with trailing 7-day average"
           actions={
-            <div
-              role="group"
-              aria-label="Activity range"
-              className="flex rounded-md border border-line bg-surface-2 p-0.5"
-            >
+            <div role="group" aria-label="Activity range" className="flex rounded-[5px] border border-line bg-surface-2 p-0.5">
               {RANGES.map((value) => (
                 <button
                   key={value}
@@ -333,147 +465,119 @@ export default function Home() {
                   aria-pressed={range === value}
                   onClick={() => setRange(value)}
                   className={cx(
-                    "h-7 rounded-[5px] px-2.5 text-xs font-medium transition-colors",
-                    range === value
-                      ? "bg-white text-ink shadow-card"
-                      : "text-muted hover:text-ink"
+                    "h-7 rounded-[4px] px-2.5 text-[13px] font-semibold transition-colors",
+                    range === value ? "bg-white text-ink shadow-card" : "text-muted hover:text-ink"
                   )}
                 >
-                  {value}D
+                  {value}d
                 </button>
               ))}
             </div>
           }
-          bodyClassName="px-5 pb-4 pt-5"
         >
-          {loading ? (
-            <div className="flex h-[210px] items-end gap-2">
-              {Array.from({ length: 14 }, (_, i) => (
-                <div
-                  key={i}
-                  className="flex-1"
-                  style={{ height: `${30 + ((i * 37) % 60)}%` }}
-                >
-                  <Skeleton className="h-full w-full" />
-                </div>
-              ))}
-            </div>
-          ) : stats.total === 0 ? (
-            <EmptyState
-              icon={ClipboardList}
-              title="No activity recorded yet"
-              description="Daily test activity will be charted here once records are created."
-              className="py-14"
+          <dl className="grid grid-cols-2 border-b border-line-soft sm:grid-cols-4">
+            <PeriodStat label={`Tests, last ${range} days`} value={loading ? null : activity.total.toLocaleString()} />
+            <PeriodStat label="Daily average" value={loading ? null : (activity.total / range).toFixed(1)} />
+            <PeriodStat
+              label="Busiest day"
+              value={loading ? null : activity.peak ? `${activity.peak.total} on ${activity.peak.label}` : "None"}
             />
-          ) : (
-            <>
+            <PeriodStat
+              label="Positive share"
+              value={loading ? null : share(activity.positives, activity.total)}
+            />
+          </dl>
+
+          <div className="px-5 pb-4 pt-5">
+            {loading ? (
+              <div className="flex h-[236px] items-end gap-2">
+                {Array.from({ length: 18 }, (_, i) => (
+                  <div key={i} className="flex-1" style={{ height: `${25 + ((i * 37) % 65)}%` }}>
+                    <Skeleton className="h-full w-full" />
+                  </div>
+                ))}
+              </div>
+            ) : stats.total === 0 ? (
+              <EmptyState
+                icon={ClipboardList}
+                title="No activity recorded yet"
+                description="Daily test activity is charted here once records are created."
+                className="py-16"
+              />
+            ) : (
               <div className="relative">
-                <ActivityChart key={range} days={activity} />
-                {rangeTotal === 0 && (
+                <ActivityChart key={range} days={activity.days} average={activity.average} />
+                {activity.total === 0 && (
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center pb-6">
-                    <p className="rounded-md border border-line bg-white/95 px-3 py-2 text-xs text-muted shadow-card">
+                    <p className="rounded-md border border-line bg-white px-3 py-2 text-[13px] text-muted shadow-card">
                       No tests recorded in the last {range} days
                     </p>
                   </div>
                 )}
               </div>
-              <ChartLegend />
-            </>
-          )}
+            )}
+
+            <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line-soft pt-3 text-xs text-muted">
+              {RESULT_KINDS.map((kind) => (
+                <span key={kind} className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-[2px]" style={{ background: RESULT_COLOR[kind] }} />
+                  {RESULT_LABEL[kind]}
+                </span>
+              ))}
+              <span className="flex items-center gap-1.5">
+                <span className="h-0.5 w-4 rounded-full bg-navy-900" />
+                7-day average
+              </span>
+            </div>
+          </div>
         </Panel>
 
         <Panel
-          className="xl:col-span-4"
-          title="Outcome distribution"
-          description="All recorded presumptive results"
-          bodyClassName="p-5"
+          className="xl:col-span-5"
+          title="Outcomes by test method"
+          description="Record count per reagent profile"
+          bodyClassName="px-5 py-4"
         >
           {loading ? (
-            <div className="flex flex-col items-center gap-5">
-              <Skeleton className="h-[148px] w-[148px] rounded-full" />
-              <div className="w-full space-y-2.5">
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-full" />
-              </div>
+            <div className="space-y-3">
+              {Array.from({ length: 4 }, (_, i) => (
+                <Skeleton key={i} className="h-10 w-full" />
+              ))}
             </div>
-          ) : stats.total === 0 ? (
-            <EmptyState
-              icon={ClipboardList}
-              title="No outcomes yet"
-              description="Result distribution appears after the first record."
-              className="py-10"
-            />
+          ) : methodRows.length === 0 ? (
+            <EmptyState icon={ClipboardList} title="No methods recorded" className="py-10" />
           ) : (
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-center xl:flex-col xl:items-stretch">
-              <OutcomeDonut counts={stats.counts} total={stats.total} />
-
-              <ul className="min-w-0 flex-1 divide-y divide-line">
-                {(stats.counts.unknown
-                  ? [...RESULT_KINDS, "unknown" as const]
-                  : RESULT_KINDS
-                ).map((kind) => {
-                  const share = stats.counts[kind] / stats.total;
-
-                  return (
-                    <li key={kind} className="py-2.5 first:pt-0 last:pb-0">
-                      <div className="flex items-center justify-between gap-3 text-xs">
-                        <span className="flex items-center gap-2 font-medium text-ink-2">
-                          <span
-                            className="h-2.5 w-2.5 rounded-[3px]"
-                            style={{ background: RESULT_COLOR[kind] }}
-                          />
-                          {RESULT_LABEL[kind]}
-                        </span>
-                        <span className="tabular-nums text-muted">
-                          <span className="font-semibold text-ink">
-                            {stats.counts[kind]}
-                          </span>
-                          <span className="ml-2 inline-block w-10 text-right">
-                            {(share * 100).toFixed(share > 0 && share < 0.1 ? 1 : 0)}%
-                          </span>
-                        </span>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
+            <MethodMatrix rows={methodRows} />
           )}
         </Panel>
       </div>
 
-      {/* ===== D. Recent activity ===== */}
+      {/* ===== Evidence log ===== */}
       <Panel
-        className="overflow-hidden"
-        title="Recent test records"
-        description="Latest records stored in the evidence database"
+        title="Evidence log"
+        description="Most recent records, newest first"
         actions={
-          <Link
-            href="/test-records"
-            className={buttonClass({ variant: "ghost", size: "sm" })}
-          >
-            View all
-            <ArrowRight size={13} />
+          <Link href="/test-records" className={buttonClass({ size: "sm" })}>
+            Open test records
           </Link>
         }
       >
         {loading ? (
-          <div className="divide-y divide-line">
+          <div className="divide-y divide-line-soft">
             {Array.from({ length: 5 }, (_, i) => (
-              <div key={i} className="flex items-center gap-4 px-5 py-3.5">
-                <Skeleton className="h-4 w-36" />
-                <Skeleton className="hidden h-4 w-28 sm:block" />
-                <Skeleton className="hidden h-4 w-24 md:block" />
-                <Skeleton className="ml-auto h-6 w-20" />
+              <div key={i} className="flex items-center gap-5 px-5 py-4">
+                <Skeleton className="h-4 w-12" />
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="hidden h-4 w-32 md:block" />
+                <Skeleton className="ml-auto h-6 w-24" />
               </div>
             ))}
           </div>
-        ) : recentRecords.length === 0 ? (
+        ) : logGroups.length === 0 ? (
           <EmptyState
             icon={ClipboardList}
             title="No test records yet"
-            description="Saved field-test records will appear here."
+            description="Saved field-test records appear here."
             action={
               !error && (
                 <Link href="/test" className={buttonClass({ variant: "primary", size: "sm" })}>
@@ -483,303 +587,27 @@ export default function Home() {
             }
           />
         ) : (
-          <>
-            {/* Desktop table */}
-            <div className="relative hidden overflow-x-auto scrollbar-thin lg:block">
-              <table className="w-full text-left">
-                <thead>
-                  <tr className="border-b border-line bg-surface-2">
-                    <Th>Record ID</Th>
-                    <Th>Date & time</Th>
-                    <Th>Location</Th>
-                    <Th>Result</Th>
-                    <Th>Verification</Th>
-                    <Th className="text-right">
-                      <span className="sr-only">Action</span>
-                    </Th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {recentRecords.map((record) => {
-                    const date = recordDate(record);
-                    const location = formatLocation(record.latitude, record.longitude, 3);
-
-                    return (
-                      <tr key={record.id} className="group transition-colors hover:bg-surface-2">
-                        <td className="px-4 py-3">
-                          <Link
-                            href={`/verify?record=${encodeURIComponent(record.record_id)}`}
-                            className="whitespace-nowrap font-mono text-xs font-medium text-ink hover:text-primary"
-                          >
-                            {record.record_id}
-                          </Link>
-                          <p className="mt-0.5 max-w-[180px] truncate text-[11px] text-muted">
-                            {record.case_id || "No case reference"}
-                          </p>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <p className="text-xs text-ink">{formatDate(date)}</p>
-                          <p className="mt-0.5 text-[11px] tabular-nums text-muted">
-                            {formatTime(date)}
-                          </p>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-ink-2">
-                          {location ?? <span className="text-subtle">Unavailable</span>}
-                        </td>
-                        <td className="px-4 py-3">
-                          <ResultBadge result={record.result} />
-                        </td>
-                        <td className="px-4 py-3">
-                          <IntegrityBadge record={record} />
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <Link
-                            href={`/verify?record=${encodeURIComponent(record.record_id)}`}
-                            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-primary-soft hover:text-primary"
-                          >
-                            View
-                            <ArrowUpRight size={13} />
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile list */}
-            <ul className="divide-y divide-line lg:hidden">
-              {recentRecords.map((record) => {
-                const date = recordDate(record);
-                const location = formatLocation(record.latitude, record.longitude, 3);
-
-                return (
-                  <li key={record.id}>
-                    <Link
-                      href={`/verify?record=${encodeURIComponent(record.record_id)}`}
-                      className="block px-4 py-3.5 transition-colors active:bg-surface-2"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="truncate font-mono text-xs font-medium text-ink">
-                            {record.record_id}
-                          </p>
-                          <p className="mt-0.5 truncate text-[11px] text-muted">
-                            {formatDate(date)} · {formatTime(date)}
-                          </p>
-                        </div>
-                        <ResultBadge result={record.result} />
-                      </div>
-                      <div className="mt-2 flex items-center justify-between gap-3">
-                        <span className="flex min-w-0 items-center gap-1 truncate text-[11px] text-muted">
-                          <MapPin size={11} className="shrink-0" />
-                          {location ?? "Location unavailable"}
-                        </span>
-                        <IntegrityBadge record={record} />
-                      </div>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
+          <div>
+            {logGroups.map((group) => (
+              <div key={group.label}>
+                <p className="border-b border-line-soft bg-surface-2 px-5 py-2 text-xs font-semibold text-ink-2">
+                  {group.label}
+                </p>
+                <ul className="divide-y divide-line-soft">
+                  {group.records.map((record) => (
+                    <LogRow key={record.id} record={record} />
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
         )}
       </Panel>
 
-      {/* ===== E. Integrity overview, timeline, quick access ===== */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12">
-        <Panel
-          className="md:col-span-1 xl:col-span-4"
-          title="Activity timeline"
-          description="Most recent record events"
-          bodyClassName="px-5 py-4"
-        >
-          {loading ? (
-            <div className="space-y-5">
-              {Array.from({ length: 4 }, (_, i) => (
-                <div key={i} className="flex gap-3">
-                  <Skeleton className="h-3 w-3 rounded-full" />
-                  <div className="flex-1 space-y-2">
-                    <Skeleton className="h-3.5 w-3/4" />
-                    <Skeleton className="h-3 w-1/2" />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : timeline.length === 0 ? (
-            <EmptyState
-              icon={ClipboardList}
-              title="No events yet"
-              description="Record creation events will be listed here."
-              className="py-8"
-            />
-          ) : (
-            <ol className="relative">
-              {timeline.map((record, index) => {
-                const kind = resultKind(record.result);
-
-                return (
-                  <li key={record.id} className="relative flex gap-3 pb-4 last:pb-0">
-                    {index < timeline.length - 1 && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute left-[5px] top-4 h-[calc(100%-12px)] w-px bg-line"
-                      />
-                    )}
-                    <span
-                      aria-hidden="true"
-                      className="relative mt-1 h-[11px] w-[11px] shrink-0 rounded-full border-2 border-white ring-1 ring-line"
-                      style={{ background: RESULT_COLOR[kind] }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-3">
-                        <p className="text-xs font-medium text-ink">
-                          {RESULT_LABEL[kind]} result recorded
-                        </p>
-                        <span className="shrink-0 text-[11px] tabular-nums text-subtle">
-                          {formatRelative(recordDate(record))}
-                        </span>
-                      </div>
-                      <Link
-                        href={`/verify?record=${encodeURIComponent(record.record_id)}`}
-                        className="mt-0.5 block truncate font-mono text-[11px] text-muted hover:text-primary"
-                      >
-                        {record.record_id}
-                      </Link>
-                      {(record.reagent || record.case_id) && (
-                        <p className="mt-0.5 truncate text-[11px] text-subtle">
-                          {[record.case_id, record.reagent].filter(Boolean).join(" · ")}
-                        </p>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </Panel>
-
-        <Panel
-          className="md:col-span-2 md:row-start-1 xl:col-span-5"
-          title="Record integrity overview"
-          description="Cryptographic data stored with each record"
-          actions={
-            <Link href="/verify" className={buttonClass({ variant: "ghost", size: "sm" })}>
-              Verify a record
-              <ArrowRight size={13} />
-            </Link>
-          }
-          bodyClassName="p-5"
-        >
-          {loading ? (
-            <div className="space-y-4">
-              <Skeleton className="h-2 w-full" />
-              <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-                {Array.from({ length: 4 }, (_, i) => (
-                  <Skeleton key={i} className="h-12" />
-                ))}
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="flex items-baseline justify-between gap-3">
-                <p className="text-xs text-muted">
-                  <span className="text-lg font-semibold tabular-nums text-ink">
-                    {stats.total ? Math.round((stats.signed / stats.total) * 100) : 0}%
-                  </span>{" "}
-                  of records carry an Ed25519 signed payload
-                </p>
-              </div>
-
-              <div
-                className="mt-3 flex h-2 overflow-hidden rounded-full bg-[#EEF2F6]"
-                role="img"
-                aria-label={`${stats.signed} of ${stats.total} records signed`}
-              >
-                <span
-                  className="h-full rounded-full bg-primary transition-[width] duration-700 ease-out"
-                  style={{
-                    width: `${stats.total ? (stats.signed / stats.total) * 100 : 0}%`,
-                  }}
-                />
-              </div>
-
-              <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line md:grid-cols-4 xl:grid-cols-2">
-                <IntegrityMetric
-                  icon={ShieldCheck}
-                  label="Signed records"
-                  value={stats.signed}
-                  hint="Signature + payload hash"
-                />
-                <IntegrityMetric
-                  icon={Fingerprint}
-                  label="Image hash stored"
-                  value={stats.hashed}
-                  hint="SHA-256 of evidence image"
-                />
-                <IntegrityMetric
-                  icon={AlertTriangle}
-                  label="Unsigned / legacy"
-                  value={stats.total - stats.signed}
-                  hint="Cannot be fully verified"
-                />
-                <IntegrityMetric
-                  icon={CheckCircle2}
-                  label="Marked verified"
-                  value={stats.storedVerified}
-                  hint="Stored status"
-                />
-              </dl>
-            </>
-          )}
-        </Panel>
-
-        <Panel
-          className="md:col-span-1 xl:col-span-3"
-          title="Quick access"
-          bodyClassName="p-2"
-        >
-          <QuickLink
-            href="/test"
-            icon={ScanLine}
-            title="Start a field test"
-            description="Select reagent, capture image, analyse"
-          />
-          <QuickLink
-            href="/test-records"
-            icon={ClipboardList}
-            title="Browse test records"
-            description="Search, filter and review all records"
-          />
-          <QuickLink
-            href="/verify"
-            icon={ShieldCheck}
-            title="Verify record integrity"
-            description="Check image hash and digital signature"
-          />
-        </Panel>
-      </div>
-
-      <div className="flex flex-col gap-2 text-[11px] text-subtle sm:flex-row sm:items-center sm:justify-between">
-        <span>
-          Source: Supabase · test_records
-          {lastUpdated && !error && (
-            <>
-              {" "}· Last synced{" "}
-              {lastUpdated.toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </>
-          )}
-        </span>
-      </div>
-
-      <Notice title="Presumptive result.">
+      <Notice title="Presumptive results.">
         NarcoLens supports digital documentation and prototype interpretation
-        of field-test results. An integrity check confirms record integrity,
-        not the scientific accuracy of the underlying result. Confirmatory
+        of field-test results. An integrity check confirms that a record is
+        unaltered, not the scientific accuracy of its result. Confirmatory
         laboratory testing remains necessary where applicable.
       </Notice>
     </div>
@@ -790,174 +618,204 @@ export default function Home() {
    Local components
    ========================================================== */
 
-const STAT_TONES = {
-  neutral: { icon: "bg-navy-900 text-white", bar: "#101B2D" },
-  negative: { icon: "bg-success-soft text-success", bar: RESULT_COLOR.negative },
-  positive: { icon: "bg-danger-soft text-danger", bar: RESULT_COLOR.positive },
-  inconclusive: { icon: "bg-warning-soft text-warning", bar: RESULT_COLOR.inconclusive },
-} as const;
-
-function StatCard({
-  label,
-  value,
-  share,
-  weekCount,
-  icon: Icon,
-  tone,
-  href,
-  loading,
-}: {
-  label: string;
-  value: number;
-  share: number | null;
-  weekCount: number;
-  icon: LucideIcon;
-  tone: keyof typeof STAT_TONES;
-  href: string;
-  loading: boolean;
-}) {
-  const style = STAT_TONES[tone];
-
+function PeriodStat({ label, value }: { label: string; value: string | null }) {
   return (
-    <Link
-      href={href}
-      className="group relative min-w-0 rounded-lg border border-line bg-white p-4 shadow-card sm:p-5 transition-[border-color,box-shadow] duration-200 hover:border-line-strong hover:shadow-raised"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-xs font-medium text-muted">{label}</p>
-        <span className={cx("flex h-7 w-7 shrink-0 items-center justify-center rounded-md sm:h-8 sm:w-8", style.icon)}>
-          <Icon size={16} />
-        </span>
-      </div>
-
-      {loading ? (
-        <>
-          <Skeleton className="mt-3 h-8 w-20" />
-          <Skeleton className="mt-4 h-1.5 w-full" />
-          <Skeleton className="mt-3 h-3 w-32" />
-        </>
-      ) : (
-        <>
-          <p className="mt-2 text-2xl font-semibold leading-8 tracking-[-0.02em] tabular-nums text-ink sm:text-[28px] sm:leading-9">
-            {value.toLocaleString()}
-          </p>
-
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#EEF2F6]">
-            <span
-              className="block h-full rounded-full transition-[width] duration-700 ease-out"
-              style={{
-                width: `${share === null ? (value ? 100 : 0) : share * 100}%`,
-                background: style.bar,
-              }}
-            />
-          </div>
-
-          <div className="mt-2.5 flex flex-col gap-0.5 text-[11px] text-muted sm:flex-row sm:items-center sm:justify-between">
-            <span>
-              {share === null
-                ? "All recorded tests"
-                : `${(share * 100).toFixed(share > 0 && share < 0.1 ? 1 : 0)}% of all tests`}
-            </span>
-            <span className="tabular-nums">
-              <span className="font-medium text-ink-2">+{weekCount}</span> 7d
-            </span>
-          </div>
-        </>
-      )}
-
-      <ArrowUpRight
-        size={14}
-        className="absolute right-5 top-[52px] hidden text-subtle opacity-0 sm:block transition-opacity duration-200 group-hover:opacity-100"
-      />
-    </Link>
-  );
-}
-
-function ChartLegend() {
-  return (
-    <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-line pt-3">
-      {RESULT_KINDS.map((kind) => (
-        <span key={kind} className="flex items-center gap-1.5 text-[11px] text-muted">
-          <span className="h-2 w-2 rounded-[2px]" style={{ background: RESULT_COLOR[kind] }} />
-          {RESULT_LABEL[kind]}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function Th({
-  children,
-  className,
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <th
-      scope="col"
-      className={cx(
-        "whitespace-nowrap px-4 py-2.5 text-[11px] font-medium text-muted first:pl-5 last:pr-5",
-        className
-      )}
-    >
-      {children}
-    </th>
-  );
-}
-
-function IntegrityMetric({
-  icon: Icon,
-  label,
-  value,
-  hint,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: number;
-  hint: string;
-}) {
-  return (
-    <div className="bg-white p-3.5">
-      <dt className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
-        <Icon size={13} className="text-subtle" />
-        {label}
-      </dt>
-      <dd className="mt-1.5 text-lg font-semibold tabular-nums text-ink">
-        {value.toLocaleString()}
+    <div className="border-line-soft px-5 py-3.5 [&:nth-child(n+2)]:border-l max-sm:[&:nth-child(3)]:border-l-0 max-sm:[&:nth-child(n+3)]:border-t">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-0.5 text-[15px] font-bold tabular text-ink">
+        {value === null ? <Skeleton className="mt-1 h-4 w-16" /> : value}
       </dd>
-      <dd className="text-[11px] text-subtle">{hint}</dd>
     </div>
   );
 }
 
-function QuickLink({
-  href,
-  icon: Icon,
-  title,
-  description,
+function OperationalStatus({
+  className,
+  loading,
+  error,
+  lastUpdated,
+  total,
+  signed,
+  storedVerified,
+  latest,
 }: {
-  href: string;
+  className?: string;
+  loading: boolean;
+  error: boolean;
+  lastUpdated: Date | null;
+  total: number;
+  signed: number;
+  storedVerified: number;
+  latest: TestRecord | null;
+}) {
+  const service = useServiceStatus();
+
+  return (
+    <Panel className={className} title="Operational status" bodyClassName="divide-y divide-line-soft">
+      <StatusRow
+        icon={Server}
+        label="Analysis service"
+        state={service.state === "online" ? "ok" : service.state === "offline" ? "fail" : "pending"}
+        value={
+          service.state === "online"
+            ? "Online"
+            : service.state === "offline"
+              ? "Unreachable"
+              : "Checking"
+        }
+        detail={
+          service.state === "online" && service.latencyMs !== null
+            ? `Responded in ${service.latencyMs} ms`
+            : service.state === "offline"
+              ? "Analysis and signing are unavailable"
+              : "Contacting service"
+        }
+      />
+      <StatusRow
+        icon={Database}
+        label="Records database"
+        state={loading ? "pending" : error ? "fail" : "ok"}
+        value={loading ? "Connecting" : error ? "Error" : "Connected"}
+        detail={
+          lastUpdated && !error
+            ? `Synced at ${formatTime(lastUpdated.toISOString())}`
+            : error
+              ? "Records could not be retrieved"
+              : "Loading records"
+        }
+      />
+      <div className="px-5 py-3.5">
+        <div className="flex items-center gap-3">
+          <FileSignature size={18} className="shrink-0 text-subtle" />
+          <span className="flex-1 text-[13px] font-medium text-ink-2">Signed records</span>
+          <span className="text-[13px] font-bold tabular text-ink">
+            {loading ? "–" : `${signed} of ${total}`}
+          </span>
+        </div>
+        <Meter value={total ? (signed / total) * 100 : 0} className="ml-[30px] mt-2" />
+        <p className="ml-[30px] mt-1.5 text-xs text-muted">
+          {loading ? " " : `${storedVerified} marked verified, ${total - signed} unsigned or legacy`}
+        </p>
+      </div>
+      <div className="flex items-start gap-3 px-5 py-3.5">
+        <Timer size={18} className="mt-0.5 shrink-0 text-subtle" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-[13px] font-medium text-ink-2">Latest record</span>
+            <span className="text-[13px] font-bold text-ink">
+              {loading ? "–" : latest ? formatRelative(recordDate(latest)) : "None"}
+            </span>
+          </div>
+          {latest && (
+            <Link
+              href={`/verify?record=${encodeURIComponent(latest.record_id)}`}
+              className="mt-0.5 block truncate font-mono text-xs text-muted hover:text-primary"
+            >
+              {latest.record_id}
+            </Link>
+          )}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+function StatusRow({
+  icon: Icon,
+  label,
+  state,
+  value,
+  detail,
+}: {
   icon: LucideIcon;
-  title: string;
-  description: string;
+  label: string;
+  state: "ok" | "fail" | "pending";
+  value: string;
+  detail: string;
 }) {
   return (
-    <Link
-      href={href}
-      className="group flex items-center gap-3 rounded-md px-3 py-3 transition-colors hover:bg-surface-2"
-    >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-line bg-white text-ink-2 transition-colors group-hover:border-primary-line group-hover:text-primary">
-        <Icon size={16} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[13px] font-medium text-ink">{title}</span>
-        <span className="block truncate text-[11px] text-muted">{description}</span>
-      </span>
-      <ArrowRight
-        size={14}
-        className="shrink-0 text-subtle transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-primary"
+    <div className="flex items-start gap-3 px-5 py-3.5">
+      <Icon size={18} className="mt-0.5 shrink-0 text-subtle" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-[13px] font-medium text-ink-2">{label}</span>
+          <span
+            className={cx(
+              "inline-flex items-center gap-1.5 text-[13px] font-bold transition-colors",
+              state === "ok" && "text-success",
+              state === "fail" && "text-danger",
+              state === "pending" && "text-muted"
+            )}
+          >
+            <span
+              className={cx(
+                "h-2 w-2 rounded-full",
+                state === "ok" && "bg-success-mark",
+                state === "fail" && "bg-danger-mark",
+                state === "pending" && "bg-subtle"
+              )}
+            />
+            {value}
+          </span>
+        </div>
+        <p className="mt-0.5 text-xs text-muted">{detail}</p>
+      </div>
+    </div>
+  );
+}
+
+function LogRow({ record }: { record: TestRecord }) {
+  const date = recordDate(record);
+  const location = formatLocation(record.latitude, record.longitude, 3);
+  const href = `/verify?record=${encodeURIComponent(record.record_id)}`;
+
+  return (
+    <li className="group relative">
+      <span
+        aria-hidden="true"
+        className={cx("absolute inset-y-0 left-0 w-[3px]", RESULT_RAIL[resultKind(record.result)])}
       />
-    </Link>
+      <Link
+        href={href}
+        className="grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-5 py-3.5 transition-colors hover:bg-surface-2 md:grid-cols-[56px_minmax(0,1.3fr)_minmax(0,1.2fr)_120px_96px_110px_20px]"
+      >
+        <span className="text-[13px] font-semibold tabular text-ink-2">{formatTime(date)}</span>
+
+        <span className="min-w-0">
+          <span className="block truncate font-mono text-[13px] font-medium text-ink group-hover:text-primary">
+            {record.record_id}
+          </span>
+          <span className="block truncate text-xs text-muted">
+            {record.case_id || "No case reference"}
+          </span>
+        </span>
+
+        <span className="hidden min-w-0 md:block">
+          <span className="block truncate text-[13px] text-ink">
+            {record.reagent || record.test_kit || "—"}
+          </span>
+          <span className="block truncate font-mono text-xs text-muted">
+            {location ?? "No location"}
+          </span>
+        </span>
+
+        <span className="justify-self-end md:justify-self-start">
+          <ResultBadge result={record.result} />
+        </span>
+
+        <span className="hidden text-[13px] font-semibold tabular text-ink-2 md:block">
+          {formatConfidence(record.confidence)}
+        </span>
+
+        <span className="col-start-2 md:col-start-auto">
+          <IntegrityBadge record={record} />
+        </span>
+
+        <ArrowUpRight
+          size={16}
+          className="hidden text-subtle transition-colors group-hover:text-primary md:block"
+        />
+      </Link>
+    </li>
   );
 }

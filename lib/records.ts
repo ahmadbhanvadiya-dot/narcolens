@@ -66,10 +66,10 @@ export const RESULT_LABEL: Record<ResultKind, string> = {
 
 /* Chart / indicator colours per result */
 export const RESULT_COLOR: Record<ResultKind, string> = {
-  negative: "#12B76A",
-  positive: "#E5484D",
-  inconclusive: "#F5A524",
-  unknown: "#94A3B8",
+  negative: "#2F8A5B",
+  positive: "#C2463C",
+  inconclusive: "#C48F1F",
+  unknown: "#9AA6B6",
 };
 
 export function resultKind(result: string | null | undefined): ResultKind {

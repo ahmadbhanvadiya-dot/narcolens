@@ -7,24 +7,22 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowRight,
   Camera,
   CheckCircle2,
   Circle,
-  ImageUp,
-  Loader2,
-  MapPin,
-  RotateCcw,
-  Sun,
   Crosshair,
   Focus,
+  ImageUp,
+  Loader2,
+  RotateCcw,
+  Sun,
 } from "lucide-react";
 
-import WorkflowSteps from "@/app/components/WorkflowSteps";
+import WorkflowSteps, { CaseContextBar } from "@/app/components/WorkflowSteps";
 import {
-  Alert,
   Button,
-  DataField,
   Notice,
   PageHeader,
   Panel,
@@ -511,62 +509,68 @@ export default function CapturePage() {
    * ----------------------------------------------------
    */
 
+  const requirements = [
+    { label: "Test image", done: Boolean(image) },
+    { label: "Device location", done: Boolean(location) },
+    { label: "Analysis profile", done: Boolean(metadata) },
+  ];
+  const completeCount = requirements.filter((r) => r.done).length;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
-        eyebrow="Step 2 of 4"
         title="Capture test image"
-        description="Photograph the field-test result together with the reference colour card, then attach the device location."
+        description="Photograph the reaction beside the reference colour card, then attach the device location."
       />
 
       <WorkflowSteps current={2} />
 
-      {/* Active test */}
       {metadata && (
-        <Panel bodyClassName="px-5 py-4">
-          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <DataField label="Case ID" value={metadata.caseId} mono />
-            <DataField label="Reagent" value={metadata.reagent} />
-            <DataField
-              label="Profile"
-              value={`${metadata.profileId} v${metadata.profileVersion}`}
-              mono
-            />
-            <DataField label="Operator" value={metadata.operatorId} mono />
-          </dl>
-        </Panel>
+        <CaseContextBar
+          fields={[
+            { label: "Case reference", value: metadata.caseId, mono: true },
+            { label: "Method", value: metadata.reagent },
+            { label: "Profile", value: `${metadata.profileId} v${metadata.profileVersion}`, mono: true },
+            { label: "Operator", value: metadata.operatorId, mono: true },
+          ]}
+        />
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Camera */}
-        <Panel
-          className="lg:col-span-8"
-          title="Camera capture"
-          description="Keep the reference card and test result inside the guides."
-          actions={
+        {/* Viewfinder console */}
+        <section
+          aria-label="Camera capture"
+          className="min-w-0 overflow-hidden rounded-md bg-navy-900 shadow-raised lg:col-span-8"
+        >
+          <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+            <div>
+              <h2 className="text-[15px] font-semibold text-white">Camera capture</h2>
+              <p className="text-[13px] text-navy-300">
+                Keep the reference card and the test result inside the guides.
+              </p>
+            </div>
+
             <span
               className={cx(
-                "inline-flex h-6 items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium",
+                "inline-flex h-7 items-center gap-2 rounded-[4px] px-2.5 text-[13px] font-semibold transition-colors",
                 image
-                  ? "border-primary-line bg-primary-soft text-primary"
+                  ? "bg-primary/20 text-[#B9CBF5]"
                   : cameraReady
-                    ? "border-success-line bg-success-soft text-success"
-                    : "border-line bg-surface-2 text-muted"
+                    ? "bg-success-mark/20 text-[#9FD9B9]"
+                    : "bg-white/10 text-navy-300"
               )}
             >
               <span
                 className={cx(
-                  "h-1.5 w-1.5 rounded-full",
-                  image ? "bg-primary" : cameraReady ? "bg-[#12B76A]" : "bg-subtle"
+                  "h-2 w-2 rounded-full",
+                  image ? "bg-[#7EA2F0]" : cameraReady ? "bg-[#5BC28A]" : "bg-navy-300"
                 )}
               />
-              {image ? "Image captured" : cameraReady ? "Camera live" : "Camera offline"}
+              {image ? "Frame captured" : cameraReady ? "Camera live" : "Camera offline"}
             </span>
-          }
-          bodyClassName="p-4 sm:p-5"
-        >
-          {/* Viewfinder */}
-          <div className="relative overflow-hidden rounded-md bg-navy-950 ring-1 ring-navy-800">
+          </header>
+
+          <div className="relative mx-5 overflow-hidden rounded-[4px] bg-navy-950 ring-1 ring-white/10">
             {image && (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -582,48 +586,30 @@ export default function CapturePage() {
               autoPlay
               muted
               playsInline
-              className={cx(
-                "aspect-video w-full object-cover",
-                image ? "hidden" : "block"
-              )}
+              className={cx("aspect-video w-full object-cover", image ? "hidden" : "block")}
             />
 
-            {/* Waiting for camera */}
             {!image && !cameraReady && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center text-[#7D8CA3]">
-                <Camera size={26} strokeWidth={1.5} />
-                <p className="text-xs">
-                  {cameraError ? "Camera unavailable" : "Starting camera…"}
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-center text-navy-300">
+                <Camera size={28} strokeWidth={1.5} />
+                <p className="text-[13px]">
+                  {cameraError ? "Camera unavailable. Upload an image instead." : "Starting camera…"}
                 </p>
               </div>
             )}
 
-            {/* Capture guides */}
             {!image && (
               <div className="pointer-events-none absolute inset-0">
-                <Guide className="left-[18%] right-[18%] top-[12%] h-[30%]" label="Reference card" />
-                <Guide className="bottom-[12%] left-[18%] right-[18%] h-[32%]" label="Test result" />
+                <Guide className="left-[16%] right-[16%] top-[10%] h-[32%]" label="Reference card" />
+                <Guide className="bottom-[10%] left-[16%] right-[16%] h-[34%]" label="Test result" />
               </div>
-            )}
-
-            {image && (
-              <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded bg-navy-950/75 px-2 py-1 text-[10px] font-medium text-white backdrop-blur">
-                <CheckCircle2 size={11} className="text-[#12B76A]" />
-                Captured frame
-              </span>
             )}
           </div>
 
           <canvas ref={canvasRef} className="hidden" />
 
-          {cameraError && (
-            <Alert tone="warning" className="mt-4">
-              {cameraError}
-            </Alert>
-          )}
-
           {/* Controls */}
-          <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+          <div className="flex flex-col gap-2.5 px-5 py-4 sm:flex-row sm:items-center">
             {!image ? (
               <>
                 <Button
@@ -631,108 +617,120 @@ export default function CapturePage() {
                   size="lg"
                   onClick={captureImage}
                   disabled={!cameraReady}
-                  className="flex-1"
+                  className="sm:min-w-[200px]"
                 >
-                  <Camera size={16} />
+                  <Camera size={17} />
                   Capture image
                 </Button>
-
-                <label className={buttonClass({ size: "lg", className: "cursor-pointer" })}>
-                  <ImageUp size={16} />
-                  Upload from files
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="sr-only"
-                    onChange={handleFileUpload}
-                  />
-                </label>
+                <UploadButton label="Upload from files" onChange={handleFileUpload} />
               </>
             ) : (
               <>
-                <Button size="lg" onClick={retakeImage} className="flex-1">
-                  <RotateCcw size={15} />
+                <button
+                  type="button"
+                  onClick={retakeImage}
+                  className={buttonClass({
+                    size: "lg",
+                    className: "border-white/20 bg-white/5 text-white hover:border-white/40 hover:bg-white/10",
+                  })}
+                >
+                  <RotateCcw size={16} />
                   Retake image
-                </Button>
-
-                <label className={buttonClass({ size: "lg", className: "flex-1 cursor-pointer" })}>
-                  <ImageUp size={16} />
-                  Upload different image
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="sr-only"
-                    onChange={handleFileUpload}
-                  />
-                </label>
+                </button>
+                <UploadButton label="Upload different image" onChange={handleFileUpload} />
               </>
             )}
           </div>
-        </Panel>
 
-        {/* Readiness */}
-        <div className="space-y-4 lg:col-span-4">
-          <Panel
-            title="Test readiness"
-            description="Image and location are required before analysis."
-            bodyClassName="divide-y divide-line"
-          >
-            <ReadinessItem
-              ready={Boolean(image)}
-              title="Test image"
-              detail={image ? "Captured and stored for this session" : "Capture or upload an image"}
-            />
+          {cameraError && (
+            <p role="alert" className="flex items-start gap-2 border-t border-white/10 px-5 py-3 text-[13px] text-[#F3C77A]">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+              {cameraError}
+            </p>
+          )}
+        </section>
 
-            <div className="p-4">
-              <div className="flex items-start gap-3">
-                <ReadinessIcon ready={Boolean(location)} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-medium text-ink">Device location</p>
-                  <p className="mt-0.5 text-xs text-muted">
-                    GPS coordinates are attached to the digital record.
-                  </p>
-
-                  {location && (
-                    <p className="mt-2 inline-flex items-center gap-1.5 rounded bg-surface-2 px-2 py-1 font-mono text-[11px] text-ink-2">
-                      <MapPin size={11} className="text-subtle" />
-                      {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)}
-                    </p>
-                  )}
-
-                  <Button
-                    size="sm"
-                    onClick={getLocation}
-                    disabled={loadingLocation}
-                    className="mt-3 w-full"
-                  >
-                    {loadingLocation ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <Crosshair size={13} />
-                    )}
-                    {loadingLocation
-                      ? "Getting location…"
-                      : location
-                        ? "Refresh location"
-                        : "Get device location"}
-                  </Button>
-
-                  {locationError && (
-                    <p role="alert" className="mt-2 text-[11px] leading-4 text-danger">
-                      {locationError}
-                    </p>
-                  )}
-                </div>
+        {/* Requirements */}
+        <aside className="space-y-5 lg:col-span-4">
+          <Panel title="Requirements" bodyClassName="">
+            <div className="px-5 pt-4">
+              <div className="flex items-baseline justify-between text-[13px]">
+                <span className="text-muted">Ready for analysis</span>
+                <span className="font-bold tabular text-ink">
+                  {completeCount} of {requirements.length}
+                </span>
               </div>
+              <span className="mt-2 flex gap-1">
+                {requirements.map((item) => (
+                  <span
+                    key={item.label}
+                    className={cx(
+                      "h-1.5 flex-1 rounded-full transition-colors duration-300",
+                      item.done ? "bg-success-mark" : "bg-surface-3"
+                    )}
+                  />
+                ))}
+              </span>
             </div>
 
-            <ReadinessItem
-              ready={Boolean(metadata)}
-              title="Analysis profile"
-              detail={metadata ? `${metadata.profileId} v${metadata.profileVersion}` : "Loading profile"}
-            />
+            <ul className="mt-3 divide-y divide-line-soft border-t border-line-soft">
+              <Requirement
+                done={Boolean(image)}
+                title="Test image"
+                detail={image ? "Captured for this session" : "Capture or upload an image"}
+              />
 
-            <div className="p-4">
+              <li className="px-5 py-4">
+                <div className="flex items-start gap-3">
+                  <RequirementIcon done={Boolean(location)} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-ink">Device location</p>
+                    <p className="mt-0.5 text-[13px] text-muted">
+                      GPS coordinates are attached to the record.
+                    </p>
+
+                    {location && (
+                      <p className="mt-2 font-mono text-[13px] text-ink-2">
+                        {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)}
+                      </p>
+                    )}
+
+                    <Button
+                      size="sm"
+                      onClick={getLocation}
+                      disabled={loadingLocation}
+                      className="mt-3"
+                    >
+                      {loadingLocation ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <Crosshair size={14} />
+                      )}
+                      {loadingLocation
+                        ? "Getting location…"
+                        : location
+                          ? "Refresh location"
+                          : "Get device location"}
+                    </Button>
+
+                    {locationError && (
+                      <p role="alert" className="mt-2 text-[13px] leading-5 text-danger">
+                        {locationError}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </li>
+
+              <Requirement
+                done={Boolean(metadata)}
+                title="Analysis profile"
+                detail={metadata ? `${metadata.profileId} v${metadata.profileVersion}` : "Loading profile"}
+                mono={Boolean(metadata)}
+              />
+            </ul>
+
+            <div className="border-t border-line bg-surface-2 p-4">
               <Button
                 variant="primary"
                 size="lg"
@@ -741,19 +739,20 @@ export default function CapturePage() {
                 className="w-full"
               >
                 Continue to analysis
-                <ArrowRight size={15} />
+                <ArrowRight size={16} />
               </Button>
             </div>
           </Panel>
 
-          <Panel title="Capture guidance" bodyClassName="px-5 py-3">
-            <dl className="divide-y divide-line">
-              <Guidance icon={Focus} text="Reference card visible in the upper guide area." />
-              <Guidance icon={Focus} text="Test result visible in the lower guide area." />
+          <div className="px-1">
+            <p className="text-[15px] font-semibold text-ink">Capture guidance</p>
+            <ul className="mt-2.5 space-y-2 text-[13px] leading-5 text-ink-2">
+              <Guidance icon={Focus} text="Reference card fully visible in the upper guide." />
+              <Guidance icon={Focus} text="Test result fully visible in the lower guide." />
               <Guidance icon={Sun} text="Avoid glare, heavy shadows and motion blur." />
-            </dl>
-          </Panel>
-        </div>
+            </ul>
+          </div>
+        </aside>
       </div>
 
       <Notice title="Presumptive analysis.">
@@ -770,64 +769,88 @@ export default function CapturePage() {
  * ------------------------------------------------------
  */
 
+function UploadButton({
+  label,
+  onChange,
+}: {
+  label: string;
+  onChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
+}) {
+  return (
+    <label
+      className={buttonClass({
+        size: "lg",
+        className:
+          "cursor-pointer border-white/20 bg-white/5 text-white hover:border-white/40 hover:bg-white/10 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-white",
+      })}
+    >
+      <ImageUp size={17} />
+      {label}
+      <input
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="sr-only"
+        onChange={onChange}
+      />
+    </label>
+  );
+}
+
 function Guide({ className, label }: { className: string; label: string }) {
   return (
-    <div className={cx("absolute rounded-sm border border-white/55", className)}>
-      {/* Corner brackets */}
-      <span className="absolute -left-px -top-px h-4 w-4 border-l-2 border-t-2 border-white" />
-      <span className="absolute -right-px -top-px h-4 w-4 border-r-2 border-t-2 border-white" />
-      <span className="absolute -bottom-px -left-px h-4 w-4 border-b-2 border-l-2 border-white" />
-      <span className="absolute -bottom-px -right-px h-4 w-4 border-b-2 border-r-2 border-white" />
-      <span className="absolute left-2 top-2 rounded-sm bg-navy-950/70 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-[0.08em] text-white">
+    <div className={cx("absolute", className)}>
+      <span className="absolute inset-0 border border-dashed border-white/35" />
+      <span className="absolute -left-px -top-px h-5 w-5 border-l-2 border-t-2 border-white" />
+      <span className="absolute -right-px -top-px h-5 w-5 border-r-2 border-t-2 border-white" />
+      <span className="absolute -bottom-px -left-px h-5 w-5 border-b-2 border-l-2 border-white" />
+      <span className="absolute -bottom-px -right-px h-5 w-5 border-b-2 border-r-2 border-white" />
+      <span className="absolute left-2.5 top-2.5 rounded-[3px] bg-navy-950/75 px-2 py-0.5 text-xs font-medium text-white">
         {label}
       </span>
     </div>
   );
 }
 
-function ReadinessIcon({ ready }: { ready: boolean }) {
-  return ready ? (
-    <CheckCircle2 size={18} className="mt-px shrink-0 animate-pop-in text-success" />
+function RequirementIcon({ done }: { done: boolean }) {
+  return done ? (
+    <CheckCircle2 size={20} className="mt-px shrink-0 animate-pop-in text-success-mark" />
   ) : (
-    <Circle size={18} className="mt-px shrink-0 text-line-strong" />
+    <Circle size={20} className="mt-px shrink-0 text-line-strong" />
   );
 }
 
-function ReadinessItem({
-  ready,
+function Requirement({
+  done,
   title,
   detail,
+  mono = false,
 }: {
-  ready: boolean;
+  done: boolean;
   title: string;
   detail: string;
+  mono?: boolean;
 }) {
   return (
-    <div className="flex items-start gap-3 p-4">
-      <ReadinessIcon ready={ready} />
+    <li className="flex items-start gap-3 px-5 py-4">
+      <RequirementIcon done={done} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-[13px] font-medium text-ink">{title}</p>
-          <span
-            className={cx(
-              "text-[11px] font-medium",
-              ready ? "text-success" : "text-warning"
-            )}
-          >
-            {ready ? "Ready" : "Required"}
+          <p className="text-sm font-semibold text-ink">{title}</p>
+          <span className={cx("text-xs font-semibold", done ? "text-success" : "text-warning")}>
+            {done ? "Ready" : "Required"}
           </span>
         </div>
-        <p className="mt-0.5 truncate text-xs text-muted">{detail}</p>
+        <p className={cx("mt-0.5 truncate text-[13px] text-muted", mono && "font-mono")}>{detail}</p>
       </div>
-    </div>
+    </li>
   );
 }
 
 function Guidance({ icon: Icon, text }: { icon: typeof Sun; text: string }) {
   return (
-    <div className="flex items-start gap-2.5 py-2">
-      <Icon size={14} className="mt-0.5 shrink-0 text-subtle" />
-      <dd className="text-xs leading-5 text-ink-2">{text}</dd>
-    </div>
+    <li className="flex items-start gap-2.5">
+      <Icon size={16} className="mt-0.5 shrink-0 text-subtle" />
+      {text}
+    </li>
   );
 }
