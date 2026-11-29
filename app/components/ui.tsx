@@ -41,13 +41,22 @@ const BUTTON_SIZES: Record<ButtonSize, string> = {
   lg: "h-11 px-5 text-sm",
 };
 
+/* Square sizes for buttons that contain only an icon */
+const ICON_BUTTON_SIZES: Record<ButtonSize, string> = {
+  sm: "h-8 w-8",
+  md: "h-9 w-9",
+  lg: "h-11 w-11",
+};
+
 export function buttonClass({
   variant = "secondary",
   size = "md",
+  iconOnly = false,
   className,
 }: {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  iconOnly?: boolean;
   className?: string;
 } = {}) {
   return cx(
@@ -55,7 +64,7 @@ export function buttonClass({
     "transition-[background-color,border-color,color,transform] duration-150 active:translate-y-px",
     "disabled:pointer-events-none disabled:opacity-45",
     BUTTON_VARIANTS[variant],
-    BUTTON_SIZES[size],
+    iconOnly ? ICON_BUTTON_SIZES[size] : BUTTON_SIZES[size],
     className
   );
 }
@@ -63,17 +72,19 @@ export function buttonClass({
 export function Button({
   variant,
   size,
+  iconOnly,
   className,
   type = "button",
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  iconOnly?: boolean;
 }) {
   return (
     <button
       type={type}
-      className={buttonClass({ variant, size, className })}
+      className={buttonClass({ variant, size, iconOnly, className })}
       {...props}
     />
   );

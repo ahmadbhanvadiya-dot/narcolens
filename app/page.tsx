@@ -316,7 +316,7 @@ export default function Home() {
               disabled={refreshing || loading}
               aria-label="Refresh dashboard data"
               title="Refresh data"
-              className="w-9 px-0"
+              iconOnly
             >
               <RefreshCw size={16} className={refreshing ? "animate-spin" : ""} />
             </Button>

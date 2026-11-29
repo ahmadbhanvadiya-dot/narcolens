@@ -587,7 +587,7 @@ export default function TestRecordsPage() {
                   onClick={() => setPage(currentPage - 1)}
                   disabled={currentPage === 1}
                   aria-label="Previous page"
-                  className="w-8 px-0"
+                  iconOnly
                 >
                   <ChevronLeft size={16} />
                 </Button>
@@ -620,7 +620,7 @@ export default function TestRecordsPage() {
                   onClick={() => setPage(currentPage + 1)}
                   disabled={currentPage === pageCount}
                   aria-label="Next page"
-                  className="w-8 px-0"
+                  iconOnly
                 >
                   <ChevronRight size={16} />
                 </Button>
