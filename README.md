@@ -13,6 +13,7 @@ and seal the result in a cryptographically signed record that can be verified la
 [![FastAPI](https://img.shields.io/badge/FastAPI-Python-1d6b45?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
 [![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20Storage-334259?style=flat-square&logo=supabase&logoColor=white)](https://supabase.com)
 [![Vercel](https://img.shields.io/badge/deployed%20on-Vercel-101c30?style=flat-square&logo=vercel&logoColor=white)](https://narcolens.vercel.app)
+[![License: MIT](https://img.shields.io/badge/license-MIT-66758a?style=flat-square)](LICENSE)
 
 [Live application](https://narcolens.vercel.app) &nbsp;|&nbsp; [Analysis API health](https://narcolens-api.vercel.app/health) &nbsp;|&nbsp; [Local setup guide](SETUP.md)
 
@@ -454,4 +455,6 @@ Issues and pull requests are welcome. Before opening a pull request:
 
 ## License
 
-No license has been published for this repository yet. Until one is added, the code is not licensed for reuse; contact the repository owner for permission.
+Released under the [MIT License](LICENSE).
+
+The license covers the software only. It does not make NarcoLens a validated forensic method; see [Limitations and disclaimer](#limitations-and-disclaimer).
