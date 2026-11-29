@@ -174,7 +174,7 @@ The anon key must be allowed to select and insert rows in `test_records`, and to
 ## Deployment
 
 - **Frontend:** pushes to `main` deploy to Vercel. Set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_API_URL` in the Vercel project settings. `NEXT_PUBLIC_*` values are embedded at build time, so redeploy after changing them.
-- **Backend:** deploy the FastAPI service to any Python host (Render, Railway, Fly.io, a VM). Add the frontend origin to `allow_origins` in `backend/main.py` and point `NEXT_PUBLIC_API_URL` at the deployed service.
+- **Backend:** deployed as a separate Vercel project (`narcolens-api`, root directory `backend/`) at `https://narcolens-api.vercel.app`, using Vercel's FastAPI support with `main.py` as the entry point. It uses `opencv-python-headless`, and `.vercelignore` keeps `.env` out of uploads. Set `NARCOLENS_PRIVATE_KEY`, `NARCOLENS_PUBLIC_KEY` and `NARCOLENS_SIGNING_KEY_ID` as production environment variables on that project, then deploy from `backend/` with `vercel deploy --prod`. The frontend origin must be listed in `allow_origins` in `backend/main.py`.
 
 ## Scripts
 
